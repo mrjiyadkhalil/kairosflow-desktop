@@ -1,6 +1,6 @@
 {
   "name": "kairosflow-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "KairosFlow Desktop — Ultra-Minimal Zen Studio Pomodoro & Deep Focus Application for Windows",
   "license": "MIT",
   "author": "KairosFlow",
@@ -51,8 +51,12 @@
       "build/tray-icon.png",
       "package.json"
     ],
+    "asarUnpack": [
+      "build/**/*"
+    ],
     "win": {
       "signAndEditExecutable": false,
+      "requestedExecutionLevel": "requireAdministrator",
       "target": [
         {
           "target": "nsis",

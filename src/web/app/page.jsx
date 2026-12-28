@@ -4172,7 +4172,7 @@ export default function Home() {
       {/* Header */}
       <header className="app-header zen-fade zen-hide">
         <div className="logo">
-          <span className="zen-logo-dot" aria-hidden="true"></span>
+          <img src="/icon.png" alt="" className="zen-logo-img" aria-hidden="true" />
           <h1 className="logo-text">KairosFlow <span>Zen</span></h1>
         </div>
         <div className="header-actions">

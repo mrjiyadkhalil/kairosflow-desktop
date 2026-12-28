@@ -9,6 +9,14 @@ if (!fs.existsSync(buildDir)) {
   fs.mkdirSync(buildDir, { recursive: true });
 }
 
+// Preserve committed custom brand icons (Option 8 Bold K Mark) unless --force is passed
+const forceRegenerate = process.argv.includes('--force');
+const requiredIcons = ['icon.png', 'icon.ico', 'tray-icon.png'].map((f) => path.join(buildDir, f));
+if (!forceRegenerate && requiredIcons.every((p) => fs.existsSync(p) && fs.statSync(p).size > 0)) {
+  console.log('Custom KairosFlow brand icons already present in build/ — preserving existing icons.');
+  process.exit(0);
+}
+
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {

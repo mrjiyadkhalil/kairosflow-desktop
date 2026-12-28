@@ -2,12 +2,22 @@
    KairosFlow Desktop Shell — Frameless Title Bar, Class DNS Modal & Mini Timer
    ========================================================================== */
 
+#root,
+.kf-desktop-wrapper,
+.kf-desktop-content {
+  width: 100%;
+}
+
 .kf-desktop-wrapper.is-electron {
   min-height: 100vh;
 }
 
 .kf-desktop-wrapper.is-electron .kf-desktop-content {
   padding-top: 36px;
+}
+
+.kf-desktop-wrapper.is-electron .zen-studio-app {
+  min-height: calc(100vh - 36px);
 }
 
 .kf-desktop-bar {
@@ -49,6 +59,15 @@
   border-radius: 50%;
   background: var(--color-accent, #c9a26b);
   flex-shrink: 0;
+}
+
+.kf-desktop-brand-icon {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
 }
 
 .kf-desktop-brand-text {

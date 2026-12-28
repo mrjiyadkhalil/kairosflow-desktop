@@ -30,7 +30,7 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   return (
     <div className={`kf-desktop-bar ${isStrictLocked ? 'strict-locked' : ''}`}>
       <div className="kf-desktop-bar-left">
-        <span className="kf-desktop-brand-dot" />
+        <img src="/icon.png" alt="KairosFlow" className="kf-desktop-brand-icon" />
         <span className="kf-desktop-brand-text">KairosFlow Desktop</span>
 
         {isStrictLocked && (

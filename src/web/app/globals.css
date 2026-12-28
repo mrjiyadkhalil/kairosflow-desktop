@@ -7541,8 +7541,16 @@ body::after {
 
 /* Minimal Header */
 .zen-studio-app .app-header {
+  width: 100%;
   margin-bottom: 0;
-  padding-bottom: 8px;
+  padding-bottom: 14px;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.zen-studio-app .logo {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .zen-logo-dot {
@@ -7554,6 +7562,15 @@ body::after {
   transition: background-color 0.4s ease;
 }
 
+.zen-logo-img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
+}
+
 .zen-studio-app .logo-text {
   font-size: 1.15rem;
   font-weight: 700;
@@ -7561,8 +7578,9 @@ body::after {
 }
 
 .zen-studio-app .header-actions {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 

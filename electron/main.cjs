@@ -200,12 +200,35 @@ if (process.platform === 'win32') {
 
 function getAssetPath(...segments) {
   if (app.isPackaged) {
+    const unpackedPath = path.join(process.resourcesPath, 'app.asar.unpacked', ...segments);
+    if (fs.existsSync(unpackedPath)) {
+      return unpackedPath;
+    }
     return path.join(process.resourcesPath, 'app.asar', ...segments);
   }
   return path.join(__dirname, '..', ...segments);
 }
 
+function getAppIconPath() {
+  if (process.platform === 'win32') {
+    const icoPath = getAssetPath('build', 'icon.ico');
+    if (fs.existsSync(icoPath)) {
+      return icoPath;
+    }
+  }
+  const pngPath = getAssetPath('build', 'icon.png');
+  if (fs.existsSync(pngPath)) {
+    return pngPath;
+  }
+  return undefined;
+}
+
 function getAppIcon() {
+  const iconPath = getAppIconPath();
+  if (iconPath) {
+    const img = nativeImage.createFromPath(iconPath);
+    if (!img.isEmpty()) return img;
+  }
   const pngPath = getAssetPath('build', 'icon.png');
   if (fs.existsSync(pngPath)) {
     return nativeImage.createFromPath(pngPath);
@@ -335,6 +358,7 @@ function applyStrictWindowLock(locked) {
 }
 
 function createMainWindow() {
+  const appIcon = getAppIcon();
   mainWindow = new BrowserWindow({
     width: 1220,
     height: 820,
@@ -342,7 +366,7 @@ function createMainWindow() {
     minHeight: 640,
     frame: false,
     backgroundColor: '#121210',
-    icon: getAppIcon(),
+    icon: getAppIconPath() || appIcon,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -353,6 +377,12 @@ function createMainWindow() {
       partition: SESSION_PARTITION,
     },
   });
+
+  if (appIcon && process.platform === 'win32') {
+    try {
+      mainWindow.setIcon(appIcon);
+    } catch {}
+  }
 
   // Block closing/escape keyboard shortcuts while Strict Mode Lock is active
   mainWindow.webContents.on('before-input-event', (event, input) => {
@@ -655,31 +685,61 @@ function registerGlobalShortcuts() {
   });
 }
 
-function relaunchAsAdmin() {
-  if (process.platform !== 'win32') return false;
-  try {
-    const exePath = process.execPath.replace(/'/g, "''");
-    const args = process.argv
-      .slice(1)
-      .map((a) => `'${a.replace(/'/g, "''")}'`)
-      .join(', ');
-    const argPart = args ? `-ArgumentList @(${args})` : '';
-    const cmd = `Start-Process -FilePath '${exePath}' ${argPart} -Verb RunAs`;
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd],
-      { windowsHide: true },
-      (err) => {
-        if (!err) {
-          isQuitting = true;
-          app.quit();
+function checkIsAdminFast() {
+  if (process.platform !== 'win32') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    execFile('net', ['session'], { windowsHide: true, timeout: 3000 }, (err) => {
+      resolve(!err);
+    });
+  });
+}
+
+function relaunchAsAdminAsync(extraArgs = []) {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    try {
+      const exePath = process.execPath.replace(/'/g, "''");
+      const cwdPath = process.cwd().replace(/'/g, "''");
+      const allArgs = [...process.argv.slice(1), ...extraArgs].filter(
+        (a, idx, arr) => arr.indexOf(a) === idx
+      );
+      const argsStr = allArgs
+        .map((a) => `'${String(a).replace(/'/g, "''")}'`)
+        .join(', ');
+      const argPart = argsStr ? `-ArgumentList @(${argsStr})` : '';
+      const cmd = `Start-Process -FilePath '${exePath}' ${argPart} -WorkingDirectory '${cwdPath}' -Verb RunAs`;
+
+      // Release single-instance lock before spawning elevated process so the new instance never gets blocked
+      app.releaseSingleInstanceLock();
+
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd],
+        { windowsHide: true },
+        (err) => {
+          if (!err) {
+            resolve(true);
+          } else {
+            // Re-acquire lock if user declined UAC prompt
+            app.requestSingleInstanceLock();
+            resolve(false);
+          }
         }
-      }
-    );
-    return true;
-  } catch {
-    return false;
-  }
+      );
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+function relaunchAsAdmin() {
+  relaunchAsAdminAsync(['--elevate-attempted']).then((ok) => {
+    if (ok) {
+      isQuitting = true;
+      app.quit();
+    }
+  });
+  return true;
 }
 
 function setupIpcHandlers() {
@@ -875,6 +935,26 @@ function setupIpcHandlers() {
 }
 
 app.whenReady().then(async () => {
+  // Request Administrator privileges right on startup (packaged Windows builds)
+  // so Focus / Class Mode DNS Blocker activates immediately with zero restart delay.
+  const shouldAutoElevate =
+    process.platform === 'win32' &&
+    app.isPackaged &&
+    !process.argv.includes('--elevate-attempted') &&
+    !process.argv.includes('--no-elevate');
+
+  if (shouldAutoElevate) {
+    const isAdmin = await checkIsAdminFast();
+    if (!isAdmin) {
+      const elevated = await relaunchAsAdminAsync(['--elevate-attempted']);
+      if (elevated) {
+        isQuitting = true;
+        app.quit();
+        return;
+      }
+    }
+  }
+
   await startLocalHttpServer();
 
   dnsBlocker = new LocalDnsBlocker(app.getPath('userData'), (status) => {
