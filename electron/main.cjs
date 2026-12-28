@@ -16,7 +16,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { autoUpdater } = require('electron-updater');
-const { LocalDnsBlocker } = require('./dnsBlocker.cjs');
+const { LocalDnsBlocker, checkIsAdminWindows } = require('./dnsBlocker.cjs');
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const DEV_URL = 'http://localhost:5173';
@@ -34,6 +34,7 @@ let dnsBlocker = null;
 let localHttpServer = null;
 let localServerPort = PREFERRED_LOCAL_PORT;
 let pendingAuthState = null;
+let lastNotifiedUpdateVersion = null;
 
 let updaterStatus = {
   state: 'idle',
@@ -70,12 +71,34 @@ function setupAutoUpdater() {
   });
 
   autoUpdater.on('update-available', (info) => {
+    const nextVersion = info && info.version ? info.version : undefined;
     setUpdaterStatus({
       state: 'available',
-      availableVersion: info && info.version ? info.version : undefined,
+      availableVersion: nextVersion,
       progress: 0,
       error: undefined,
     });
+
+    if (
+      nextVersion &&
+      lastNotifiedUpdateVersion !== nextVersion &&
+      Notification.isSupported()
+    ) {
+      lastNotifiedUpdateVersion = nextVersion;
+      try {
+        const notification = new Notification({
+          title: 'KairosFlow Update Available',
+          body: `Version v${nextVersion} is ready to download. Click to open KairosFlow.`,
+          icon: getAppIcon(),
+        });
+        notification.on('click', () => {
+          showMainWindow();
+        });
+        notification.show();
+      } catch (err) {
+        console.error('Failed to show update notification:', err);
+      }
+    }
   });
 
   autoUpdater.on('update-not-available', () => {
@@ -804,11 +827,7 @@ function registerGlobalShortcuts() {
 
 function checkIsAdminFast() {
   if (process.platform !== 'win32') return Promise.resolve(true);
-  return new Promise((resolve) => {
-    execFile('net', ['session'], { windowsHide: true, timeout: 3000 }, (err) => {
-      resolve(!err);
-    });
-  });
+  return checkIsAdminWindows();
 }
 
 function relaunchAsAdminAsync(extraArgs = []) {
@@ -825,13 +844,14 @@ function relaunchAsAdminAsync(extraArgs = []) {
         .join(', ');
       const argPart = argsStr ? `-ArgumentList @(${argsStr})` : '';
       const cmd = `Start-Process -FilePath '${exePath}' ${argPart} -WorkingDirectory '${cwdPath}' -Verb RunAs`;
+      const encoded = Buffer.from(cmd, 'utf16le').toString('base64');
 
       // Release single-instance lock before spawning elevated process so the new instance never gets blocked
       app.releaseSingleInstanceLock();
 
       execFile(
         'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd],
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
         { windowsHide: true },
         (err) => {
           if (!err) {

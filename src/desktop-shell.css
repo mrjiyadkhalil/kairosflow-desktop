@@ -78,6 +78,26 @@
   opacity: 0.85;
 }
 
+.kf-desktop-version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--text-muted, #98938a);
+  background: rgba(234, 230, 223, 0.06);
+  border: 1px solid rgba(234, 230, 223, 0.12);
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+:root[data-theme="light"] .kf-desktop-version-badge {
+  background: rgba(15, 16, 20, 0.06);
+  border-color: rgba(15, 16, 20, 0.14);
+}
+
 .kf-desktop-pill {
   -webkit-app-region: no-drag;
   display: inline-flex;

@@ -181,6 +181,14 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
       <div className="kf-desktop-bar-left">
         <img src="/icon.png" alt="KairosFlow" className="kf-desktop-brand-icon" />
         <span className="kf-desktop-brand-text">KairosFlow Desktop</span>
+        {updaterStatus.currentVersion && (
+          <span
+            className="kf-desktop-version-badge"
+            title={`Installed version v${updaterStatus.currentVersion}`}
+          >
+            v{updaterStatus.currentVersion}
+          </span>
+        )}
 
         {isStrictLocked && (
           <span className="kf-desktop-pill kf-desktop-pill-strict" title="Window switching & closing locked until Strict session ends">
