@@ -65,6 +65,11 @@ function setupAutoUpdater() {
   autoUpdater.autoInstallOnAppQuit = true;
   // Unsigned Windows builds from public GitHub Releases do not have a paid Authenticode certificate
   autoUpdater.verifyUpdateCodeSignature = async () => null;
+  autoUpdater.setFeedURL({
+    provider: 'github',
+    owner: 'mrjiyadkhalil',
+    repo: 'kairosflow-desktop',
+  });
 
   autoUpdater.on('checking-for-update', () => {
     setUpdaterStatus({ state: 'checking', error: undefined });

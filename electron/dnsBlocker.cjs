@@ -114,21 +114,131 @@ const PRESET_SITES = [
   { id: 'udvash', label: 'Udvash', domain: 'udvash.com' },
 ];
 
-function runPowerShell(script) {
+function execCommand(file, args, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
     execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-      { windowsHide: true, timeout: 15000 },
+      file,
+      args,
+      { windowsHide: true, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout, stderr) => {
         if (err) {
-          reject(new Error((stderr || err.message || 'PowerShell error').trim()));
+          const cleanStderr = (stderr || '').trim();
+          if (err.killed) {
+            reject(new Error(`${file} timed out after ${Math.round(timeoutMs / 1000)}s`));
+            return;
+          }
+          reject(new Error(cleanStderr || err.message || `${file} failed`));
           return;
         }
         resolve((stdout || '').trim());
       }
     );
   });
+}
+
+function runPowerShell(script, timeoutMs = 45000) {
+  const fullScript = `$ProgressPreference = 'SilentlyContinue'\n${script}`;
+  const encoded = Buffer.from(fullScript, 'utf16le').toString('base64');
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { windowsHide: true, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        if (err) {
+          if (err.killed) {
+            reject(new Error(`PowerShell command timed out after ${Math.round(timeoutMs / 1000)}s`));
+            return;
+          }
+          const cleanStderr = (stderr || '')
+            .replace(/^#< CLIXML[\s\S]*$/m, '')
+            .trim();
+          reject(new Error(cleanStderr || err.message || 'PowerShell error'));
+          return;
+        }
+        resolve((stdout || '').trim());
+      }
+    );
+  });
+}
+
+let cachedIsAdminTrue = false;
+
+async function checkIsAdminWindows() {
+  if (process.platform !== 'win32') return false;
+  if (cachedIsAdminTrue) return true;
+
+  // Fast method 1 (~30ms): net session (succeeds only when elevated & Server service is running)
+  try {
+    await execCommand('net', ['session'], 4000);
+    cachedIsAdminTrue = true;
+    return true;
+  } catch {}
+
+  // Fast method 2 (~40ms): fltmc (succeeds only when elevated, works even if Server service is disabled)
+  try {
+    await execCommand('fltmc', [], 4000);
+    cachedIsAdminTrue = true;
+    return true;
+  } catch {}
+
+  // Reliable fallback: .NET WindowsPrincipal check via EncodedCommand
+  try {
+    const out = await runPowerShell(
+      '([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
+      20000
+    );
+    if (/\btrue\b/i.test(out)) {
+      cachedIsAdminTrue = true;
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function getConnectedInterfacesNetsh() {
+  const out = await execCommand('netsh', ['interface', 'show', 'interface'], 8000);
+  const interfaces = [];
+  const lines = out.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    // Format: Admin State    State          Type             Interface Name
+    // Example: Enabled        Connected      Dedicated        Wi-Fi
+    const match = line.match(/^Enabled\s+Connected\s+\S+\s+(.+)$/i);
+    if (match && match[1]) {
+      const name = match[1].trim();
+      if (name && !/^loopback/i.test(name)) {
+        interfaces.push(name);
+      }
+    }
+  }
+  return interfaces;
+}
+
+async function getInterfaceDnsNetsh(name) {
+  const out = await execCommand(
+    'netsh',
+    ['interface', 'ipv4', 'show', 'dnsservers', `name=${name}`],
+    8000
+  );
+  const isDhcp = /DHCP/i.test(out);
+  const ips = [];
+  const ipRegex = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+  for (const line of out.split(/\r?\n/)) {
+    const matches = line.match(ipRegex);
+    if (matches) {
+      for (const ip of matches) {
+        if (!ips.includes(ip)) ips.push(ip);
+      }
+    }
+  }
+  return {
+    name,
+    mode: isDhcp ? 'dhcp' : 'static',
+    v4: ips,
+  };
 }
 
 function normalizeDomain(input) {
@@ -219,15 +329,7 @@ class LocalDnsBlocker {
   }
 
   async checkIsAdmin() {
-    if (process.platform !== 'win32') return false;
-    try {
-      const out = await runPowerShell(
-        '([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'
-      );
-      return out.toLowerCase() === 'true';
-    } catch {
-      return false;
-    }
+    return checkIsAdminWindows();
   }
 
   rebuildAllowedSet(domains) {
@@ -367,7 +469,68 @@ class LocalDnsBlocker {
   async backupAndApplyWindowsDns() {
     if (process.platform !== 'win32') return;
 
-    // Only capture backup if we don't already have an unrestored backup
+    // Fast path: native netsh (~1s total vs 15s+ for PowerShell CIM cmdlets)
+    let connectedNames = [];
+    try {
+      connectedNames = await getConnectedInterfacesNetsh();
+    } catch {
+      connectedNames = [];
+    }
+
+    if (connectedNames.length > 0) {
+      if (!fs.existsSync(this.backupFilePath)) {
+        const adapters = [];
+        for (const name of connectedNames) {
+          try {
+            const info = await getInterfaceDnsNetsh(name);
+            adapters.push(info);
+          } catch {
+            adapters.push({ name, mode: 'dhcp', v4: [] });
+          }
+        }
+        fs.writeFileSync(
+          this.backupFilePath,
+          JSON.stringify({ savedAt: new Date().toISOString(), method: 'netsh', adapters }, null, 2),
+          'utf8'
+        );
+      }
+
+      let appliedAny = false;
+      let lastApplyErr = null;
+      for (const name of connectedNames) {
+        try {
+          await execCommand(
+            'netsh',
+            [
+              'interface',
+              'ipv4',
+              'set',
+              'dnsservers',
+              `name=${name}`,
+              'source=static',
+              'address=127.0.0.1',
+              'validate=no',
+            ],
+            10000
+          );
+          appliedAny = true;
+        } catch (err) {
+          lastApplyErr = err;
+        }
+      }
+
+      if (!appliedAny && lastApplyErr) {
+        throw lastApplyErr;
+      }
+
+      try {
+        await execCommand('ipconfig', ['/flushdns'], 8000);
+      } catch {}
+      return;
+    }
+
+    // Fallback path (e.g. non-English Windows locale where netsh output differs):
+    // PowerShell via -EncodedCommand with a generous timeout
     if (!fs.existsSync(this.backupFilePath)) {
       const captureScript = `
         $adapters = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' }
@@ -384,7 +547,7 @@ class LocalDnsBlocker {
         }
         $result | ConvertTo-Json -Depth 4 -Compress
       `;
-      const raw = await runPowerShell(captureScript);
+      const raw = await runPowerShell(captureScript, 45000);
       let adapters = [];
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -392,7 +555,7 @@ class LocalDnsBlocker {
       }
       fs.writeFileSync(
         this.backupFilePath,
-        JSON.stringify({ savedAt: new Date().toISOString(), adapters }, null, 2),
+        JSON.stringify({ savedAt: new Date().toISOString(), method: 'powershell', adapters }, null, 2),
         'utf8'
       );
     }
@@ -404,7 +567,7 @@ class LocalDnsBlocker {
       }
       ipconfig /flushdns | Out-Null
     `;
-    await runPowerShell(applyScript);
+    await runPowerShell(applyScript, 45000);
   }
 
   async restoreWindowsDns() {
@@ -414,8 +577,71 @@ class LocalDnsBlocker {
     try {
       const backup = JSON.parse(fs.readFileSync(this.backupFilePath, 'utf8'));
       const adapters = Array.isArray(backup.adapters) ? backup.adapters : [];
-      const commands = [];
 
+      if (backup.method === 'netsh') {
+        for (const a of adapters) {
+          if (!a || !a.name) continue;
+          const v4 = Array.isArray(a.v4)
+            ? a.v4.filter((ip) => ip && ip !== '127.0.0.1')
+            : [];
+          try {
+            if (a.mode === 'static' && v4.length > 0) {
+              await execCommand(
+                'netsh',
+                [
+                  'interface',
+                  'ipv4',
+                  'set',
+                  'dnsservers',
+                  `name=${a.name}`,
+                  'source=static',
+                  `address=${v4[0]}`,
+                  'validate=no',
+                ],
+                10000
+              );
+              for (let i = 1; i < v4.length; i++) {
+                await execCommand(
+                  'netsh',
+                  [
+                    'interface',
+                    'ipv4',
+                    'add',
+                    'dnsservers',
+                    `name=${a.name}`,
+                    `address=${v4[i]}`,
+                    `index=${i + 1}`,
+                    'validate=no',
+                  ],
+                  10000
+                );
+              }
+            } else if (a.mode === 'static' && v4.length === 0) {
+              await execCommand(
+                'netsh',
+                ['interface', 'ipv4', 'delete', 'dnsservers', `name=${a.name}`, 'all'],
+                10000
+              );
+            } else {
+              await execCommand(
+                'netsh',
+                ['interface', 'ipv4', 'set', 'dnsservers', `name=${a.name}`, 'source=dhcp'],
+                10000
+              );
+            }
+          } catch {}
+        }
+        try {
+          await execCommand('ipconfig', ['/flushdns'], 8000);
+        } catch {}
+        try {
+          fs.unlinkSync(this.backupFilePath);
+        } catch {}
+        return;
+      }
+
+      // Legacy / PowerShell backup format
+      const commands = [];
       for (const a of adapters) {
         const idx = Number(a.ifIndex);
         if (!Number.isFinite(idx)) continue;
@@ -435,16 +661,29 @@ class LocalDnsBlocker {
       }
       commands.push('ipconfig /flushdns | Out-Null');
 
-      await runPowerShell(commands.join('; '));
+      await runPowerShell(commands.join('\n'), 45000);
       try {
         fs.unlinkSync(this.backupFilePath);
       } catch {}
     } catch (err) {
       // Fallback: reset all active adapters to automatic DHCP DNS so internet is never stuck
       try {
-        await runPowerShell(
-          "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ResetServerAddresses -ErrorAction SilentlyContinue }; ipconfig /flushdns | Out-Null"
-        );
+        const names = await getConnectedInterfacesNetsh().catch(() => []);
+        if (names.length > 0) {
+          for (const name of names) {
+            await execCommand(
+              'netsh',
+              ['interface', 'ipv4', 'set', 'dnsservers', `name=${name}`, 'source=dhcp'],
+              10000
+            ).catch(() => {});
+          }
+          await execCommand('ipconfig', ['/flushdns'], 8000).catch(() => {});
+        } else {
+          await runPowerShell(
+            "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ResetServerAddresses -ErrorAction SilentlyContinue }\nipconfig /flushdns | Out-Null",
+            45000
+          );
+        }
         try {
           fs.unlinkSync(this.backupFilePath);
         } catch {}
@@ -546,4 +785,5 @@ module.exports = {
   LocalDnsBlocker,
   PRESET_SITES,
   normalizeDomain,
+  checkIsAdminWindows,
 };

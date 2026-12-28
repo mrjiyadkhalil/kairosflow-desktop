@@ -138,8 +138,12 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
       } else {
         const res = await api.dnsStart(allowedSites);
         if (!res.ok) {
+          if (res.needsAdmin) {
+            setIsAdmin(false);
+          }
           setFeedback(res.error || 'Could not start Local DNS Blocker.');
         } else {
+          setIsAdmin(true);
           setFeedback('Local DNS Whitelist is now ACTIVE! Only allowed sites can load.');
         }
       }
@@ -172,7 +176,7 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
 
         <div className="kf-desktop-modal-body">
           {/* Admin Warning Banner */}
-          {isAdmin === false && (
+          {isAdmin === false && !dnsStatus.isActive && (
             <div className="kf-dns-alert kf-dns-alert-warn">
               <AlertTriangle size={16} />
               <div className="kf-dns-alert-text">
