@@ -15,28 +15,25 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 36px;
+  height: 34px;
   z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 0 0 12px;
-  background: rgba(18, 18, 16, 0.88);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(234, 230, 223, 0.08);
+  background: transparent;
   -webkit-app-region: drag;
   user-select: none;
   font-family: 'Outfit', system-ui, sans-serif;
 }
 
 :root[data-theme="light"] .kf-desktop-bar {
-  background: rgba(246, 244, 239, 0.9);
-  border-bottom-color: rgba(28, 27, 24, 0.08);
+  background: transparent;
 }
 
 .kf-desktop-bar.strict-locked {
-  background: rgba(34, 18, 16, 0.94);
-  border-bottom-color: rgba(239, 68, 68, 0.35);
+  background: rgba(34, 18, 16, 0.72);
+  backdrop-filter: blur(8px);
 }
 
 .kf-desktop-bar-left {

@@ -3948,6 +3948,93 @@ export default function Home() {
     }
   }, [mounted, isLoaded, isSignedIn]);
 
+  // --- KairosFlow Desktop (Electron) Native Integrations (must run before any early return!) ---
+  const desktopFocusSession = timerMode === "work" ? focusSessionRef.current : null;
+  const desktopStrictActiveNow =
+    mounted &&
+    timerMode === "work" &&
+    timerStatus !== "idle" &&
+    (strictSession.strictMode === true || desktopFocusSession?.strictMode === true);
+  const desktopClassModeActiveNow =
+    mounted &&
+    timerMode === "work" &&
+    timerStatus !== "idle" &&
+    (timerStateRef.current?.allowTabLeave === true || desktopFocusSession?.allowTabLeave === true);
+  const desktopActiveTaskObj = activeTaskId ? tasks.find((t) => t.id === activeTaskId) : null;
+
+  // 1. Strict Mode Full Window Lock
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
+    if (!desktop || typeof desktop.setStrictLock !== "function") return;
+    const shouldLockWindow = Boolean(desktopStrictActiveNow && !desktopClassModeActiveNow);
+    desktop.setStrictLock(shouldLockWindow);
+    return () => {
+      desktop.setStrictLock(false);
+    };
+  }, [desktopStrictActiveNow, desktopClassModeActiveNow]);
+
+  // 2. Class Mode Local DNS Whitelist Blocker
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
+    if (!desktop || typeof desktop.dnsStart !== "function") return;
+
+    const autoEnableRaw = localStorage.getItem("kairosflow_dns_auto_enable");
+    const autoEnable = autoEnableRaw === null ? true : autoEnableRaw === "true";
+
+    if (desktopClassModeActiveNow && autoEnable) {
+      let allowed = ["youtube.com", "meet.google.com", "classroom.google.com", "zoom.us", "docs.google.com", "wikipedia.org"];
+      try {
+        const stored = JSON.parse(localStorage.getItem("kairosflow_dns_allowed_sites") || "null");
+        if (Array.isArray(stored) && stored.length > 0) allowed = stored;
+      } catch {}
+      desktop.dnsStart(allowed).then((res) => {
+        if (res && !res.ok && res.needsAdmin) {
+          window.dispatchEvent(new CustomEvent("kairosflow-open-dns-modal"));
+        }
+      }).catch(() => {});
+    } else if (!desktopClassModeActiveNow) {
+      desktop.dnsStop().catch(() => {});
+    }
+  }, [desktopClassModeActiveNow]);
+
+  // 3. Sync Timer State to Windows Taskbar Progress, System Tray & Mini Floating Timer
+  useEffect(() => {
+    if (!mounted) return;
+    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
+    if (!desktop || typeof desktop.syncTimerState !== "function") return;
+    const modeMinutes =
+      timerMode === "short"
+        ? settings.shortDuration
+        : timerMode === "long"
+          ? settings.longDuration
+          : settings.workDuration;
+    const totalSeconds = Math.max(1, (Number(modeMinutes) || 25) * 60);
+    const progress = Math.max(0, Math.min(1, (totalSeconds - timeLeft) / totalSeconds));
+    desktop.syncTimerState({
+      mode: timerMode === "short" ? "shortBreak" : timerMode === "long" ? "longBreak" : "work",
+      timeLeft,
+      totalTime: totalSeconds,
+      isRunning: timerStatus === "running",
+      progress,
+      theme: settings.theme === "light" ? "light" : "dark",
+      colorPalette: "warm-amber",
+      activeTaskTitle: desktopActiveTaskObj?.title || sessionIntention?.subject || "",
+      hideSeconds: Boolean(settings.hideSeconds),
+    });
+  }, [mounted, timerMode, timeLeft, timerStatus, settings.workDuration, settings.shortDuration, settings.longDuration, settings.theme, settings.hideSeconds, desktopActiveTaskObj, sessionIntention]);
+
+  // 4. Listen to Global Shortcuts & Mini Floating Timer Actions
+  const desktopActionHandlersRef = useRef({ toggle: handlePlayPauseToggle, reset: resetTimer });
+  desktopActionHandlersRef.current = { toggle: handlePlayPauseToggle, reset: resetTimer };
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
+    if (!desktop || typeof desktop.onTimerAction !== "function") return;
+    return desktop.onTimerAction((action) => {
+      if (action === "toggle") desktopActionHandlersRef.current.toggle();
+      if (action === "reset") desktopActionHandlersRef.current.reset();
+    });
+  }, []);
+
   // --- Return early if not mounted to prevent hydration errors ---
   if (!mounted) {
     return (
@@ -4006,79 +4093,6 @@ export default function Home() {
   const isClassModeActiveNow = timerMode === "work" && timerStatus !== "idle" && (timerStateRef.current?.allowTabLeave === true || activeFocusSession?.allowTabLeave === true);
   const isFullscreenButtonLocked = isFullscreen && timerStatus === "running" && isStrictActiveNow && !isClassModeActiveNow && settings.autoFullscreen !== false;
   const emergencyRemainingNow = Math.max(0, (strictSession.emergencyTotal ?? settings.strictEmergencyPauses ?? 2) - (activeFocusSession?.emergencyPausesUsed ?? strictSession.emergencyUsed ?? 0));
-
-  // --- KairosFlow Desktop (Electron) Native Integrations ---
-  // 1. Strict Mode Full Window Lock (cannot switch away or close window while Strict Focus is active & Class Mode is OFF)
-  useEffect(() => {
-    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
-    if (!desktop || typeof desktop.setStrictLock !== "function") return;
-    const shouldLockWindow = Boolean(isStrictActiveNow && !isClassModeActiveNow);
-    desktop.setStrictLock(shouldLockWindow);
-    return () => {
-      desktop.setStrictLock(false);
-    };
-  }, [isStrictActiveNow, isClassModeActiveNow]);
-
-  // 2. Class Mode Local DNS Whitelist Blocker (allows ONLY whitelisted websites, blocks everything else at DNS level)
-  useEffect(() => {
-    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
-    if (!desktop || typeof desktop.dnsStart !== "function") return;
-
-    const autoEnableRaw = localStorage.getItem("kairosflow_dns_auto_enable");
-    const autoEnable = autoEnableRaw === null ? true : autoEnableRaw === "true";
-
-    if (isClassModeActiveNow && autoEnable) {
-      let allowed = ["youtube.com", "meet.google.com", "classroom.google.com", "zoom.us", "docs.google.com", "wikipedia.org"];
-      try {
-        const stored = JSON.parse(localStorage.getItem("kairosflow_dns_allowed_sites") || "null");
-        if (Array.isArray(stored) && stored.length > 0) allowed = stored;
-      } catch {}
-      desktop.dnsStart(allowed).then((res) => {
-        if (res && !res.ok && res.needsAdmin) {
-          window.dispatchEvent(new CustomEvent("kairosflow-open-dns-modal"));
-        }
-      }).catch(() => {});
-    } else if (!isClassModeActiveNow) {
-      desktop.dnsStop().catch(() => {});
-    }
-  }, [isClassModeActiveNow]);
-
-  // 3. Sync Timer State to Windows Taskbar Progress, System Tray & Mini Floating Timer
-  useEffect(() => {
-    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
-    if (!desktop || typeof desktop.syncTimerState !== "function") return;
-    const modeMinutes =
-      timerMode === "short"
-        ? settings.shortDuration
-        : timerMode === "long"
-          ? settings.longDuration
-          : settings.workDuration;
-    const totalSeconds = Math.max(1, (Number(modeMinutes) || 25) * 60);
-    const progress = Math.max(0, Math.min(1, (totalSeconds - timeLeft) / totalSeconds));
-    desktop.syncTimerState({
-      mode: timerMode === "short" ? "shortBreak" : timerMode === "long" ? "longBreak" : "work",
-      timeLeft,
-      totalTime: totalSeconds,
-      isRunning: timerStatus === "running",
-      progress,
-      theme: settings.theme === "light" ? "light" : "dark",
-      colorPalette: "warm-amber",
-      activeTaskTitle: activeTaskObj?.title || sessionIntention?.subject || "",
-      hideSeconds: Boolean(settings.hideSeconds),
-    });
-  }, [timerMode, timeLeft, timerStatus, settings.workDuration, settings.shortDuration, settings.longDuration, settings.theme, settings.hideSeconds, activeTaskObj, sessionIntention]);
-
-  // 4. Listen to Global Shortcuts & Mini Floating Timer Actions
-  const desktopActionHandlersRef = useRef({ toggle: handlePlayPauseToggle, reset: resetTimer });
-  desktopActionHandlersRef.current = { toggle: handlePlayPauseToggle, reset: resetTimer };
-  useEffect(() => {
-    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
-    if (!desktop || typeof desktop.onTimerAction !== "function") return;
-    return desktop.onTimerAction((action) => {
-      if (action === "toggle") desktopActionHandlersRef.current.toggle();
-      if (action === "reset") desktopActionHandlersRef.current.reset();
-    });
-  }, []);
 
   const renderWeeklyStatsChart = () => {
     const chartData = statsAnalytics.weeklyData;

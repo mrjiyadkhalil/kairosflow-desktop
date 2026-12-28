@@ -54,15 +54,17 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
       </div>
 
       <div className="kf-desktop-bar-actions">
-        <button
-          type="button"
-          className="kf-desktop-tool-btn"
-          onClick={onOpenDnsModal}
-          title="Configure Class Mode Allowed Websites & Local DNS Blocker"
-        >
-          <Shield size={13} />
-          <span>Class DNS</span>
-        </button>
+        {!isStrictLocked && (
+          <button
+            type="button"
+            className="kf-desktop-tool-btn"
+            onClick={onOpenDnsModal}
+            title="Configure Class Mode Allowed Websites & Local DNS Blocker"
+          >
+            <Shield size={13} />
+            <span>Class DNS</span>
+          </button>
+        )}
 
         {!isStrictLocked && (
           <button

@@ -672,7 +672,7 @@ body::after {
 /* Chart SVG Subcomponents styling */
 .chart-grid-line {
   stroke: var(--panel-border);
-  strokeWidth: 1;
+  stroke-width: 1;
   stroke-dasharray: 4 4;
 }
 
