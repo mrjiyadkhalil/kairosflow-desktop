@@ -2,6 +2,7 @@
   "name": "kairosflow-desktop",
   "version": "1.0.0",
   "description": "KairosFlow Desktop — Ultra-Minimal Zen Studio Pomodoro & Deep Focus Application for Windows",
+  "license": "MIT",
   "author": "KairosFlow",
   "main": "electron/main.cjs",
   "scripts": {
@@ -37,6 +38,7 @@
     "appId": "com.kairosflow.desktop",
     "productName": "KairosFlow Desktop",
     "copyright": "Copyright © 2026 KairosFlow",
+    "compression": "maximum",
     "directories": {
       "output": "release",
       "buildResources": "build"
