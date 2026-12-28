@@ -8,6 +8,7 @@ const VALID_LISTENERS = {
   onStrictLockState: 'strict:lock-state',
   onDnsStatusChange: 'dns:status-change',
   onAuthUserChanged: 'auth:user-changed',
+  onUpdaterStatus: 'updater:status',
 };
 
 contextBridge.exposeInMainWorld('kairosDesktop', {
@@ -55,6 +56,12 @@ contextBridge.exposeInMainWorld('kairosDesktop', {
   getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
   setAutoLaunch: (enabled) => ipcRenderer.invoke('app:set-auto-launch', Boolean(enabled)),
 
+  // In-app Auto-Updater (GitHub Releases)
+  updaterGetStatus: () => ipcRenderer.invoke('updater:get-status'),
+  updaterCheck: () => ipcRenderer.invoke('updater:check'),
+  updaterDownload: () => ipcRenderer.invoke('updater:download'),
+  updaterInstall: () => ipcRenderer.invoke('updater:install'),
+
   // Event subscriptions
   onTimerAction: (callback) => {
     const handler = (_event, action) => callback(action);
@@ -90,5 +97,10 @@ contextBridge.exposeInMainWorld('kairosDesktop', {
     const handler = (_event, user) => callback(user);
     ipcRenderer.on(VALID_LISTENERS.onAuthUserChanged, handler);
     return () => ipcRenderer.removeListener(VALID_LISTENERS.onAuthUserChanged, handler);
+  },
+  onUpdaterStatus: (callback) => {
+    const handler = (_event, status) => callback(status);
+    ipcRenderer.on(VALID_LISTENERS.onUpdaterStatus, handler);
+    return () => ipcRenderer.removeListener(VALID_LISTENERS.onUpdaterStatus, handler);
   },
 });

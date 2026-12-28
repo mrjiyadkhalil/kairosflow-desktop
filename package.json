@@ -1,6 +1,6 @@
 {
   "name": "kairosflow-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "KairosFlow Desktop — Ultra-Minimal Zen Studio Pomodoro & Deep Focus Application for Windows",
   "license": "MIT",
   "author": "KairosFlow",
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.25.0",
+    "electron-updater": "^6.8.11",
     "firebase": "^11.4.0",
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
@@ -53,6 +54,13 @@
     ],
     "asarUnpack": [
       "build/**/*"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mrjiyadkhalil",
+        "repo": "kairosflow-desktop"
+      }
     ],
     "win": {
       "signAndEditExecutable": false,

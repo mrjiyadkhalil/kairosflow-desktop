@@ -136,6 +136,60 @@
   border-color: rgba(201, 162, 107, 0.4);
 }
 
+.kf-desktop-tool-btn:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.kf-desktop-update-available {
+  background: rgba(107, 147, 255, 0.18);
+  border-color: rgba(107, 147, 255, 0.52);
+  color: #a8c2ff;
+  font-weight: 600;
+}
+
+.kf-desktop-update-available:hover {
+  background: rgba(107, 147, 255, 0.28);
+  border-color: rgba(107, 147, 255, 0.75);
+}
+
+.kf-desktop-update-downloading {
+  background: rgba(201, 162, 107, 0.16);
+  border-color: rgba(201, 162, 107, 0.45);
+  color: #f3d5a5;
+}
+
+.kf-desktop-update-ready {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: rgba(34, 197, 94, 0.55);
+  color: #86efac;
+  font-weight: 600;
+}
+
+.kf-desktop-update-ready:hover {
+  background: rgba(34, 197, 94, 0.32);
+  border-color: rgba(34, 197, 94, 0.8);
+}
+
+.kf-desktop-update-current {
+  border-color: rgba(126, 163, 134, 0.38);
+  color: #a7f3d0;
+}
+
+.kf-desktop-update-error {
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+@keyframes kfSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.kf-spin {
+  animation: kfSpin 1s linear infinite;
+}
+
 .kf-desktop-win-controls {
   display: flex;
   align-items: center;

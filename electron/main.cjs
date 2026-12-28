@@ -15,6 +15,7 @@ const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { autoUpdater } = require('electron-updater');
 const { LocalDnsBlocker } = require('./dnsBlocker.cjs');
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
@@ -33,6 +34,96 @@ let dnsBlocker = null;
 let localHttpServer = null;
 let localServerPort = PREFERRED_LOCAL_PORT;
 let pendingAuthState = null;
+
+let updaterStatus = {
+  state: 'idle',
+  currentVersion: app.getVersion(),
+  availableVersion: undefined,
+  progress: 0,
+  bytesPerSecond: 0,
+  error: undefined,
+};
+
+function setUpdaterStatus(patch) {
+  const prevState = updaterStatus.state;
+  updaterStatus = {
+    ...updaterStatus,
+    currentVersion: app.getVersion(),
+    ...patch,
+  };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('updater:status', updaterStatus);
+  }
+  if (prevState !== updaterStatus.state) {
+    updateTrayMenu();
+  }
+}
+
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  // Unsigned Windows builds from public GitHub Releases do not have a paid Authenticode certificate
+  autoUpdater.verifyUpdateCodeSignature = async () => null;
+
+  autoUpdater.on('checking-for-update', () => {
+    setUpdaterStatus({ state: 'checking', error: undefined });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    setUpdaterStatus({
+      state: 'available',
+      availableVersion: info && info.version ? info.version : undefined,
+      progress: 0,
+      error: undefined,
+    });
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    setUpdaterStatus({
+      state: 'not-available',
+      availableVersion: undefined,
+      progress: 0,
+      error: undefined,
+    });
+  });
+
+  autoUpdater.on('download-progress', (progressObj) => {
+    setUpdaterStatus({
+      state: 'downloading',
+      progress: Math.round((progressObj && progressObj.percent) || 0),
+      bytesPerSecond: (progressObj && progressObj.bytesPerSecond) || 0,
+      error: undefined,
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    setUpdaterStatus({
+      state: 'downloaded',
+      availableVersion: (info && info.version) || updaterStatus.availableVersion,
+      progress: 100,
+      error: undefined,
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    setUpdaterStatus({
+      state: 'error',
+      error: err && err.message ? err.message : 'Failed to check for updates',
+    });
+  });
+}
+
+async function installDownloadedUpdate() {
+  if (isStrictLocked) {
+    return { ok: false, error: 'Cannot install updates while Strict Mode is active.' };
+  }
+  if (dnsBlocker && dnsBlocker.isActive) {
+    await dnsBlocker.stop();
+  }
+  isQuitting = true;
+  autoUpdater.quitAndInstall(false, true);
+  return { ok: true };
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -639,6 +730,32 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     {
+      label:
+        updaterStatus.state === 'downloaded'
+          ? `Restart & Update${updaterStatus.availableVersion ? ` (v${updaterStatus.availableVersion})` : ''}`
+          : updaterStatus.state === 'available'
+            ? `Download Update (v${updaterStatus.availableVersion})`
+            : updaterStatus.state === 'downloading'
+              ? `Downloading Update (${updaterStatus.progress || 0}%)...`
+              : updaterStatus.state === 'checking'
+                ? 'Checking for Updates...'
+                : `Check for Updates (v${app.getVersion()})`,
+      enabled:
+        !isStrictLocked &&
+        updaterStatus.state !== 'checking' &&
+        updaterStatus.state !== 'downloading',
+      click: async () => {
+        if (isStrictLocked) return;
+        if (updaterStatus.state === 'downloaded') {
+          await installDownloadedUpdate();
+        } else if (updaterStatus.state === 'available') {
+          autoUpdater.downloadUpdate().catch(() => {});
+        } else if (app.isPackaged) {
+          autoUpdater.checkForUpdates().catch(() => {});
+        }
+      },
+    },
+    {
       label: 'Launch on Windows Startup',
       type: 'checkbox',
       checked: autoLaunch,
@@ -932,6 +1049,44 @@ function setupIpcHandlers() {
     updateTrayMenu();
     return app.getLoginItemSettings().openAtLogin;
   });
+
+  // In-app Auto-Updater IPC
+  ipcMain.handle('updater:get-status', () => {
+    return updaterStatus;
+  });
+
+  ipcMain.handle('updater:check', async () => {
+    if (!app.isPackaged) {
+      setUpdaterStatus({ state: 'not-available', error: undefined });
+      return { ok: true, devMode: true };
+    }
+    try {
+      await autoUpdater.checkForUpdates();
+      return { ok: true };
+    } catch (err) {
+      const msg = err && err.message ? err.message : 'Update check failed';
+      setUpdaterStatus({ state: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  });
+
+  ipcMain.handle('updater:download', async () => {
+    if (!app.isPackaged) {
+      return { ok: false, error: 'Updates can only be downloaded in packaged builds.' };
+    }
+    try {
+      await autoUpdater.downloadUpdate();
+      return { ok: true };
+    } catch (err) {
+      const msg = err && err.message ? err.message : 'Update download failed';
+      setUpdaterStatus({ state: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  });
+
+  ipcMain.handle('updater:install', async () => {
+    return installDownloadedUpdate();
+  });
 }
 
 app.whenReady().then(async () => {
@@ -966,10 +1121,18 @@ app.whenReady().then(async () => {
   // Crash recovery: if a previous Class Mode session didn't restore DNS, fix it now
   await dnsBlocker.recoverFromCrashIfNeeded();
 
+  setupAutoUpdater();
   setupIpcHandlers();
   createMainWindow();
   createTray();
   registerGlobalShortcuts();
+
+  // Automatically check GitHub Releases in the background shortly after startup
+  if (app.isPackaged) {
+    setTimeout(() => {
+      autoUpdater.checkForUpdates().catch(() => {});
+    }, 5000);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

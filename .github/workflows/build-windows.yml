@@ -43,6 +43,7 @@ jobs:
           path: |
             release/*.exe
             release/*.blockmap
+            release/latest.yml
           if-no-files-found: error
 
       - name: Create GitHub Release (on tag push)
@@ -51,4 +52,6 @@ jobs:
         with:
           files: |
             release/*.exe
+            release/*.blockmap
+            release/latest.yml
           generate_release_notes: true

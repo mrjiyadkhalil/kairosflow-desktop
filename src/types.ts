@@ -178,6 +178,24 @@ export interface DesktopAuthUser {
   connectedAt?: string;
 }
 
+export type UpdaterState =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error';
+
+export interface UpdaterStatus {
+  state: UpdaterState;
+  currentVersion: string;
+  availableVersion?: string;
+  progress?: number;
+  bytesPerSecond?: number;
+  error?: string;
+}
+
 export interface KairosDesktopBridge {
   isElectron: boolean;
   platform: string;
@@ -206,6 +224,10 @@ export interface KairosDesktopBridge {
   showNotification: (payload: { title: string; body: string; silent?: boolean }) => Promise<boolean>;
   getAutoLaunch: () => Promise<boolean>;
   setAutoLaunch: (enabled: boolean) => Promise<boolean>;
+  updaterGetStatus: () => Promise<UpdaterStatus>;
+  updaterCheck: () => Promise<{ ok: boolean; error?: string }>;
+  updaterDownload: () => Promise<{ ok: boolean; error?: string }>;
+  updaterInstall: () => Promise<{ ok: boolean; error?: string }>;
   onTimerAction: (cb: (action: string) => void) => () => void;
   onTimerState: (cb: (state: MiniTimerSyncPayload) => void) => () => void;
   onWindowFocusChange: (cb: (isFocused: boolean) => void) => () => void;
@@ -213,6 +235,7 @@ export interface KairosDesktopBridge {
   onStrictLockState: (cb: (locked: boolean) => void) => () => void;
   onDnsStatusChange: (cb: (status: DnsStatus) => void) => () => void;
   onAuthUserChanged: (cb: (user: DesktopAuthUser | null) => void) => () => void;
+  onUpdaterStatus: (cb: (status: UpdaterStatus) => void) => () => void;
 }
 
 declare global {

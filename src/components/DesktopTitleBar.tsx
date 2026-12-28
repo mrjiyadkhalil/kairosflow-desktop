@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Square, Copy, X, Shield, Lock, PictureInPicture2 } from 'lucide-react';
-import type { DnsStatus } from '../types';
+import {
+  Minus,
+  Square,
+  Copy,
+  X,
+  Shield,
+  Lock,
+  PictureInPicture2,
+  RefreshCw,
+  Download,
+  RotateCw,
+  Check,
+} from 'lucide-react';
+import type { DnsStatus, UpdaterStatus } from '../types';
 
 interface DesktopTitleBarProps {
   isStrictLocked: boolean;
@@ -8,24 +20,161 @@ interface DesktopTitleBarProps {
   onOpenDnsModal: () => void;
 }
 
+const INITIAL_UPDATER_STATUS: UpdaterStatus = {
+  state: 'idle',
+  currentVersion: '',
+};
+
 export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   isStrictLocked,
   dnsStatus,
   onOpenDnsModal,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
+  const [updaterStatus, setUpdaterStatus] = useState<UpdaterStatus>(INITIAL_UPDATER_STATUS);
+  const [showUpToDateBadge, setShowUpToDateBadge] = useState(false);
 
   useEffect(() => {
     const api = window.kairosDesktop;
     if (!api) return;
     api.getWindowState().then((s) => setIsMaximized(Boolean(s.isMaximized))).catch(() => {});
-    const unsub = api.onWindowStateChange((s) => {
+    const unsubWin = api.onWindowStateChange((s) => {
       setIsMaximized(Boolean(s.isMaximized));
     });
-    return unsub;
+
+    if (typeof api.updaterGetStatus === 'function') {
+      api.updaterGetStatus().then(setUpdaterStatus).catch(() => {});
+    }
+    const unsubUpdater =
+      typeof api.onUpdaterStatus === 'function'
+        ? api.onUpdaterStatus((status) => {
+            setUpdaterStatus(status);
+            if (status.state === 'not-available') {
+              setShowUpToDateBadge(true);
+            } else {
+              setShowUpToDateBadge(false);
+            }
+          })
+        : () => {};
+
+    return () => {
+      unsubWin();
+      unsubUpdater();
+    };
   }, []);
 
+  useEffect(() => {
+    if (!showUpToDateBadge) return;
+    const t = setTimeout(() => setShowUpToDateBadge(false), 4500);
+    return () => clearTimeout(t);
+  }, [showUpToDateBadge]);
+
   if (!window.kairosDesktop) return null;
+
+  const handleUpdateClick = () => {
+    const api = window.kairosDesktop;
+    if (!api || isStrictLocked) return;
+    if (updaterStatus.state === 'available') {
+      api.updaterDownload().catch(() => {});
+    } else if (updaterStatus.state === 'downloaded') {
+      api.updaterInstall().catch(() => {});
+    } else if (updaterStatus.state !== 'checking' && updaterStatus.state !== 'downloading') {
+      api.updaterCheck().catch(() => {});
+    }
+  };
+
+  const renderUpdateButton = () => {
+    if (isStrictLocked) return null;
+
+    if (updaterStatus.state === 'checking') {
+      return (
+        <button
+          type="button"
+          className="kf-desktop-tool-btn"
+          disabled
+          title="Checking GitHub Releases for updates..."
+        >
+          <RefreshCw size={12} className="kf-spin" />
+          <span>Checking...</span>
+        </button>
+      );
+    }
+
+    if (updaterStatus.state === 'available') {
+      const ver = updaterStatus.availableVersion ? `v${updaterStatus.availableVersion}` : 'New';
+      return (
+        <button
+          type="button"
+          className="kf-desktop-tool-btn kf-desktop-update-available"
+          onClick={handleUpdateClick}
+          title={`New version ${ver} is available — click to download`}
+        >
+          <Download size={12} />
+          <span>Update {ver}</span>
+        </button>
+      );
+    }
+
+    if (updaterStatus.state === 'downloading') {
+      const pct = Math.max(0, Math.min(100, Math.round(updaterStatus.progress || 0)));
+      return (
+        <button
+          type="button"
+          className="kf-desktop-tool-btn kf-desktop-update-downloading"
+          disabled
+          title={`Downloading update (${pct}%)...`}
+        >
+          <Download size={12} />
+          <span>Downloading {pct}%</span>
+        </button>
+      );
+    }
+
+    if (updaterStatus.state === 'downloaded') {
+      const ver = updaterStatus.availableVersion ? `v${updaterStatus.availableVersion}` : '';
+      return (
+        <button
+          type="button"
+          className="kf-desktop-tool-btn kf-desktop-update-ready"
+          onClick={handleUpdateClick}
+          title={`Update ${ver} downloaded — click to restart & install`}
+        >
+          <RotateCw size={12} />
+          <span>Restart &amp; Update</span>
+        </button>
+      );
+    }
+
+    if (showUpToDateBadge) {
+      return (
+        <button
+          type="button"
+          className="kf-desktop-tool-btn kf-desktop-update-current"
+          onClick={handleUpdateClick}
+          title={`You are on the latest version (v${updaterStatus.currentVersion || '1.0.2'})`}
+        >
+          <Check size={12} />
+          <span>Up to date</span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        className={`kf-desktop-tool-btn ${updaterStatus.state === 'error' ? 'kf-desktop-update-error' : ''}`}
+        onClick={handleUpdateClick}
+        title={
+          updaterStatus.state === 'error'
+            ? `Update check failed: ${updaterStatus.error || 'Try again'}`
+            : `Check for updates${updaterStatus.currentVersion ? ` (v${updaterStatus.currentVersion})` : ''}`
+        }
+      >
+        <RefreshCw size={12} />
+        <span>{updaterStatus.state === 'error' ? 'Retry Update' : 'Check Updates'}</span>
+      </button>
+    );
+  };
 
   return (
     <div className={`kf-desktop-bar ${isStrictLocked ? 'strict-locked' : ''}`}>
@@ -54,6 +203,8 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
       </div>
 
       <div className="kf-desktop-bar-actions">
+        {renderUpdateButton()}
+
         {!isStrictLocked && (
           <button
             type="button"
