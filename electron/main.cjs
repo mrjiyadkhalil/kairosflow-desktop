@@ -9,6 +9,7 @@ const {
   shell,
   nativeImage,
   screen,
+  dialog,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -17,6 +18,8 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 const { LocalDnsBlocker, checkIsAdminWindows } = require('./dnsBlocker.cjs');
+const { DesktopAppBlocker } = require('./appBlocker.cjs');
+const { WindowsFocusAssist } = require('./focusAssist.cjs');
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const DEV_URL = 'http://localhost:5173';
@@ -32,6 +35,8 @@ let isStrictLocked = false;
 let isUserPinnedOnTop = false;
 let strictFocusWatchdog = null;
 let dnsBlocker = null;
+let appBlocker = null;
+let focusAssist = null;
 let localHttpServer = null;
 let localServerPort = PREFERRED_LOCAL_PORT;
 let pendingAuthState = null;
@@ -148,6 +153,12 @@ async function installDownloadedUpdate() {
   }
   if (dnsBlocker && dnsBlocker.isActive) {
     await dnsBlocker.stop();
+  }
+  if (appBlocker && appBlocker.isActive) {
+    appBlocker.stop();
+  }
+  if (focusAssist && focusAssist.isActive) {
+    await focusAssist.disableDnd();
   }
   isQuitting = true;
   autoUpdater.quitAndInstall(false, true);
@@ -1019,6 +1030,91 @@ function setupIpcHandlers() {
     return dnsBlocker.updateAllowedDomains(allowedDomains || []);
   });
 
+  // Desktop App Blocker IPC
+  ipcMain.handle('appblocker:get-status', () => {
+    return appBlocker
+      ? appBlocker.getStatus()
+      : { isActive: false, enabledWithFocus: false, blockedApps: [], blockedCount: 0, recentBlocked: [] };
+  });
+
+  ipcMain.handle('appblocker:get-presets', () => {
+    return DesktopAppBlocker.getPresets();
+  });
+
+  ipcMain.handle('appblocker:update-config', (_event, patch) => {
+    if (!appBlocker) return null;
+    return appBlocker.updateConfig(patch || {});
+  });
+
+  ipcMain.handle('appblocker:start', () => {
+    if (!appBlocker) return null;
+    return appBlocker.start();
+  });
+
+  ipcMain.handle('appblocker:stop', () => {
+    if (!appBlocker) return null;
+    return appBlocker.stop();
+  });
+
+  // Windows Focus Assist / DND IPC
+  ipcMain.handle('dnd:get-status', () => {
+    return focusAssist
+      ? focusAssist.getStatus()
+      : { isActive: false, enabledWithFocus: false, supported: process.platform === 'win32' };
+  });
+
+  ipcMain.handle('dnd:set-auto', (_event, enabled) => {
+    if (!focusAssist) return null;
+    return focusAssist.setEnabledWithFocus(Boolean(enabled));
+  });
+
+  ipcMain.handle('dnd:enable', async () => {
+    if (!focusAssist) return null;
+    return focusAssist.enableDnd();
+  });
+
+  ipcMain.handle('dnd:disable', async () => {
+    if (!focusAssist) return null;
+    return focusAssist.disableDnd();
+  });
+
+  // Offline Local Backup & Export (JSON / CSV)
+  ipcMain.handle('backup:export-file', async (_event, { defaultName, content, filters }) => {
+    try {
+      const result = await dialog.showSaveDialog(mainWindow || undefined, {
+        title: 'Save KairosFlow Backup / Export',
+        defaultPath: defaultName || 'kairosflow-backup.json',
+        filters: Array.isArray(filters) && filters.length > 0
+          ? filters
+          : [{ name: 'All Files', extensions: ['*'] }],
+      });
+      if (result.canceled || !result.filePath) {
+        return { ok: false, canceled: true };
+      }
+      fs.writeFileSync(result.filePath, String(content || ''), 'utf8');
+      return { ok: true, filePath: result.filePath };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Failed to save file' };
+    }
+  });
+
+  ipcMain.handle('backup:import-json', async () => {
+    try {
+      const result = await dialog.showOpenDialog(mainWindow || undefined, {
+        title: 'Restore KairosFlow JSON Backup',
+        properties: ['openFile'],
+        filters: [{ name: 'KairosFlow Backup (JSON)', extensions: ['json'] }],
+      });
+      if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return { ok: false, canceled: true };
+      }
+      const raw = fs.readFileSync(result.filePaths[0], 'utf8');
+      return { ok: true, filePath: result.filePaths[0], content: raw };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Failed to read backup file' };
+    }
+  });
+
   ipcMain.on('timer:state-update', (_event, state) => {
     if (!state) return;
     const runningChanged = lastTimerState.isRunning !== state.isRunning;
@@ -1037,6 +1133,24 @@ function setupIpcHandlers() {
         mainWindow.setProgressBar(progress, { mode: 'paused' });
       } else {
         mainWindow.setProgressBar(-1);
+      }
+    }
+
+    if (runningChanged || modeChanged) {
+      const isFocusRunning = Boolean(state.isRunning && state.mode === 'work');
+      if (appBlocker && appBlocker.config.enabledWithFocus) {
+        if (isFocusRunning && !appBlocker.isActive) {
+          appBlocker.start();
+        } else if (!isFocusRunning && appBlocker.isActive) {
+          appBlocker.stop();
+        }
+      }
+      if (focusAssist && focusAssist.config.enabledWithFocus) {
+        if (isFocusRunning && !focusAssist.isActive) {
+          focusAssist.enableDnd().catch(() => {});
+        } else if (!isFocusRunning && focusAssist.isActive) {
+          focusAssist.disableDnd().catch(() => {});
+        }
       }
     }
 
@@ -1157,6 +1271,34 @@ app.whenReady().then(async () => {
   // Crash recovery: if a previous Class Mode session didn't restore DNS, fix it now
   await dnsBlocker.recoverFromCrashIfNeeded();
 
+  appBlocker = new DesktopAppBlocker(
+    app.getPath('userData'),
+    (status) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('appblocker:status-change', status);
+      }
+    },
+    (exeName) => {
+      if (Notification.isSupported()) {
+        try {
+          new Notification({
+            title: 'KairosFlow App Blocker',
+            body: `Blocked ${exeName} during your Focus session.`,
+            icon: getAppIcon(),
+            silent: true,
+          }).show();
+        } catch {}
+      }
+    }
+  );
+
+  focusAssist = new WindowsFocusAssist(app.getPath('userData'), (status) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('dnd:status-change', status);
+    }
+  });
+  await focusAssist.recoverFromCrashIfNeeded();
+
   setupAutoUpdater();
   setupIpcHandlers();
   createMainWindow();
@@ -1185,9 +1327,17 @@ app.on('before-quit', async (event) => {
     enforceStrictFocus();
     return;
   }
-  if (dnsBlocker && dnsBlocker.isActive) {
+  if ((dnsBlocker && dnsBlocker.isActive) || (focusAssist && focusAssist.isActive) || (appBlocker && appBlocker.isActive)) {
     event.preventDefault();
-    await dnsBlocker.stop();
+    if (appBlocker && appBlocker.isActive) {
+      appBlocker.stop();
+    }
+    if (dnsBlocker && dnsBlocker.isActive) {
+      await dnsBlocker.stop();
+    }
+    if (focusAssist && focusAssist.isActive) {
+      await focusAssist.disableDnd();
+    }
     isQuitting = true;
     app.quit();
     return;

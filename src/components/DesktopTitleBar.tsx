@@ -9,6 +9,7 @@ import {
   Lock,
   PictureInPicture2,
   Pin,
+  Sliders,
   RefreshCw,
   Download,
   RotateCw,
@@ -19,7 +20,9 @@ import type { DnsStatus, UpdaterStatus } from '../types';
 interface DesktopTitleBarProps {
   isStrictLocked: boolean;
   dnsStatus: DnsStatus;
+  hasActiveTools?: boolean;
   onOpenDnsModal: () => void;
+  onOpenToolsModal: () => void;
 }
 
 const INITIAL_UPDATER_STATUS: UpdaterStatus = {
@@ -30,7 +33,9 @@ const INITIAL_UPDATER_STATUS: UpdaterStatus = {
 export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   isStrictLocked,
   dnsStatus,
+  hasActiveTools = false,
   onOpenDnsModal,
+  onOpenToolsModal,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
@@ -235,6 +240,18 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
 
       <div className="kf-desktop-bar-actions">
         {renderUpdateButton()}
+
+        {!isStrictLocked && (
+          <button
+            type="button"
+            className={`kf-desktop-tool-btn ${hasActiveTools ? 'kf-desktop-pin-active' : ''}`}
+            onClick={onOpenToolsModal}
+            title="Desktop Focus Tools: App Blocker, Windows DND & Local Backup/Export"
+          >
+            <Sliders size={12} />
+            <span>Tools</span>
+          </button>
+        )}
 
         {!isStrictLocked && (
           <button

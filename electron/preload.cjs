@@ -7,6 +7,8 @@ const VALID_LISTENERS = {
   onWindowStateChange: 'window:state-change',
   onStrictLockState: 'strict:lock-state',
   onDnsStatusChange: 'dns:status-change',
+  onAppBlockerStatusChange: 'appblocker:status-change',
+  onDndStatusChange: 'dnd:status-change',
   onAuthUserChanged: 'auth:user-changed',
   onUpdaterStatus: 'updater:status',
 };
@@ -49,6 +51,23 @@ contextBridge.exposeInMainWorld('kairosDesktop', {
   dnsStart: (allowedDomains) => ipcRenderer.invoke('dns:start', allowedDomains),
   dnsStop: () => ipcRenderer.invoke('dns:stop'),
   dnsUpdateAllowed: (allowedDomains) => ipcRenderer.invoke('dns:update-allowed', allowedDomains),
+
+  // Desktop App Blocker
+  appBlockerGetStatus: () => ipcRenderer.invoke('appblocker:get-status'),
+  appBlockerGetPresets: () => ipcRenderer.invoke('appblocker:get-presets'),
+  appBlockerUpdateConfig: (patch) => ipcRenderer.invoke('appblocker:update-config', patch),
+  appBlockerStart: () => ipcRenderer.invoke('appblocker:start'),
+  appBlockerStop: () => ipcRenderer.invoke('appblocker:stop'),
+
+  // Windows Focus Assist / DND
+  dndGetStatus: () => ipcRenderer.invoke('dnd:get-status'),
+  dndSetAuto: (enabled) => ipcRenderer.invoke('dnd:set-auto', Boolean(enabled)),
+  dndEnable: () => ipcRenderer.invoke('dnd:enable'),
+  dndDisable: () => ipcRenderer.invoke('dnd:disable'),
+
+  // Offline Local Backup & Export
+  backupExportFile: (payload) => ipcRenderer.invoke('backup:export-file', payload),
+  backupImportJson: () => ipcRenderer.invoke('backup:import-json'),
 
   // Native Windows Notifications
   showNotification: (payload) => ipcRenderer.invoke('notify:show', payload),
@@ -93,6 +112,16 @@ contextBridge.exposeInMainWorld('kairosDesktop', {
     const handler = (_event, status) => callback(status);
     ipcRenderer.on(VALID_LISTENERS.onDnsStatusChange, handler);
     return () => ipcRenderer.removeListener(VALID_LISTENERS.onDnsStatusChange, handler);
+  },
+  onAppBlockerStatusChange: (callback) => {
+    const handler = (_event, status) => callback(status);
+    ipcRenderer.on(VALID_LISTENERS.onAppBlockerStatusChange, handler);
+    return () => ipcRenderer.removeListener(VALID_LISTENERS.onAppBlockerStatusChange, handler);
+  },
+  onDndStatusChange: (callback) => {
+    const handler = (_event, status) => callback(status);
+    ipcRenderer.on(VALID_LISTENERS.onDndStatusChange, handler);
+    return () => ipcRenderer.removeListener(VALID_LISTENERS.onDndStatusChange, handler);
   },
   onAuthUserChanged: (callback) => {
     const handler = (_event, user) => callback(user);

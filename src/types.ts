@@ -169,6 +169,26 @@ export interface DnsPresetSite {
   domain: string;
 }
 
+export interface AppBlockerPreset {
+  id: string;
+  label: string;
+  processName: string;
+}
+
+export interface AppBlockerStatus {
+  isActive: boolean;
+  enabledWithFocus: boolean;
+  blockedApps: string[];
+  blockedCount: number;
+  recentBlocked: Array<{ app: string; timestamp: number }>;
+}
+
+export interface FocusDndStatus {
+  isActive: boolean;
+  enabledWithFocus: boolean;
+  supported: boolean;
+}
+
 export interface DesktopAuthUser {
   id: string;
   fullName: string;
@@ -222,6 +242,21 @@ export interface KairosDesktopBridge {
   dnsStart: (allowedDomains: string[]) => Promise<{ ok: boolean; needsAdmin?: boolean; error?: string; status?: DnsStatus }>;
   dnsStop: () => Promise<{ ok: boolean; status?: DnsStatus }>;
   dnsUpdateAllowed: (allowedDomains: string[]) => Promise<DnsStatus | null>;
+  appBlockerGetStatus: () => Promise<AppBlockerStatus>;
+  appBlockerGetPresets: () => Promise<AppBlockerPreset[]>;
+  appBlockerUpdateConfig: (patch: { enabledWithFocus?: boolean; blockedApps?: string[] }) => Promise<AppBlockerStatus | null>;
+  appBlockerStart: () => Promise<AppBlockerStatus | null>;
+  appBlockerStop: () => Promise<AppBlockerStatus | null>;
+  dndGetStatus: () => Promise<FocusDndStatus>;
+  dndSetAuto: (enabled: boolean) => Promise<FocusDndStatus | null>;
+  dndEnable: () => Promise<FocusDndStatus | null>;
+  dndDisable: () => Promise<FocusDndStatus | null>;
+  backupExportFile: (payload: {
+    defaultName: string;
+    content: string;
+    filters?: Array<{ name: string; extensions: string[] }>;
+  }) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>;
+  backupImportJson: () => Promise<{ ok: boolean; canceled?: boolean; filePath?: string; content?: string; error?: string }>;
   showNotification: (payload: { title: string; body: string; silent?: boolean }) => Promise<boolean>;
   getAutoLaunch: () => Promise<boolean>;
   setAutoLaunch: (enabled: boolean) => Promise<boolean>;
@@ -235,6 +270,8 @@ export interface KairosDesktopBridge {
   onWindowStateChange: (cb: (state: { isMaximized: boolean; isFullScreen: boolean; isStrictLocked?: boolean }) => void) => () => void;
   onStrictLockState: (cb: (locked: boolean) => void) => () => void;
   onDnsStatusChange: (cb: (status: DnsStatus) => void) => () => void;
+  onAppBlockerStatusChange: (cb: (status: AppBlockerStatus) => void) => () => void;
+  onDndStatusChange: (cb: (status: FocusDndStatus) => void) => () => void;
   onAuthUserChanged: (cb: (user: DesktopAuthUser | null) => void) => () => void;
   onUpdaterStatus: (cb: (status: UpdaterStatus) => void) => () => void;
 }

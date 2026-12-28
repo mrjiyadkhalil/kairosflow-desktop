@@ -615,6 +615,99 @@
   border-top: 1px solid var(--card-border, rgba(234, 230, 223, 0.08));
 }
 
+/* Desktop Focus Tools Modal Tabs & Backup Cards */
+.kf-tools-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--panel-border, rgba(234, 230, 223, 0.09));
+}
+
+.kf-tools-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted, #98938a);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.kf-tools-tab:hover {
+  color: var(--text-main, #eae6df);
+}
+
+.kf-tools-tab.active {
+  color: var(--text-main, #eae6df);
+  border-bottom-color: #6b93ff;
+}
+
+.kf-tools-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.kf-backup-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kf-backup-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--card-bg, #22211d);
+  border: 1px solid var(--card-border, rgba(234, 230, 223, 0.08));
+}
+
+.kf-backup-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.kf-backup-card-head svg {
+  margin-top: 2px;
+  color: #6b93ff;
+  flex-shrink: 0;
+}
+
+.kf-backup-card-head strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.kf-backup-card-head span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted, #98938a);
+  margin-top: 2px;
+}
+
+.kf-backup-btn-secondary {
+  background: rgba(234, 230, 223, 0.08);
+  color: var(--text-main, #eae6df);
+  border: 1px solid rgba(234, 230, 223, 0.16);
+}
+
+.kf-backup-btn-secondary:hover {
+  background: rgba(234, 230, 223, 0.15);
+}
+
 /* Mini Floating Timer styles (preserved for #mini window) */
 .mini-root {
   width: 100vw;

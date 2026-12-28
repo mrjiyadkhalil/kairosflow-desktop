@@ -3,12 +3,13 @@ import { DesktopRouterProvider, useDesktopRouter } from './shims/router';
 import { ClerkEnabledContext, DesktopAuthProvider } from './shims/clerk-nextjs';
 import { DesktopTitleBar } from './components/DesktopTitleBar';
 import { ClassDnsModal } from './components/ClassDnsModal';
+import { DesktopToolsModal } from './components/DesktopToolsModal';
 import { MiniTimerApp } from './components/MiniTimerApp';
 import Home from './web/app/page.jsx';
 import SummaryPage from './web/components/SummaryPage.jsx';
 import AdvancedAnalyticsPage from './web/components/AdvancedAnalyticsPage.jsx';
 import AboutPage from './web/app/about/page.jsx';
-import type { DnsStatus } from './types';
+import type { AppBlockerStatus, DnsStatus, FocusDndStatus } from './types';
 
 const INITIAL_DNS_STATUS: DnsStatus = {
   isActive: false,
@@ -19,17 +20,36 @@ const INITIAL_DNS_STATUS: DnsStatus = {
   lastError: null,
 };
 
+const INITIAL_APP_BLOCKER_STATUS: AppBlockerStatus = {
+  isActive: false,
+  enabledWithFocus: false,
+  blockedApps: [],
+  blockedCount: 0,
+  recentBlocked: [],
+};
+
+const INITIAL_DND_STATUS: FocusDndStatus = {
+  isActive: false,
+  enabledWithFocus: false,
+  supported: true,
+};
+
 const DesktopWebShell: React.FC = () => {
   const { pathname } = useDesktopRouter();
   const [isStrictLocked, setIsStrictLocked] = useState(false);
   const [dnsStatus, setDnsStatus] = useState<DnsStatus>(INITIAL_DNS_STATUS);
+  const [appBlockerStatus, setAppBlockerStatus] = useState<AppBlockerStatus>(INITIAL_APP_BLOCKER_STATUS);
+  const [dndStatus, setDndStatus] = useState<FocusDndStatus>(INITIAL_DND_STATUS);
   const [dnsModalOpen, setDnsModalOpen] = useState(false);
+  const [toolsModalOpen, setToolsModalOpen] = useState(false);
 
   useEffect(() => {
     const api = window.kairosDesktop;
     if (!api) return;
 
     api.dnsGetStatus().then(setDnsStatus).catch(() => {});
+    api.appBlockerGetStatus?.().then(setAppBlockerStatus).catch(() => {});
+    api.dndGetStatus?.().then(setDndStatus).catch(() => {});
     api.getWindowState().then((s) => setIsStrictLocked(Boolean(s.isStrictLocked))).catch(() => {});
 
     const unsubStrict = api.onStrictLockState((locked) => {
@@ -38,6 +58,10 @@ const DesktopWebShell: React.FC = () => {
     const unsubDns = api.onDnsStatusChange((status) => {
       setDnsStatus(status);
     });
+    const unsubAppBlocker = api.onAppBlockerStatusChange
+      ? api.onAppBlockerStatusChange(setAppBlockerStatus)
+      : () => {};
+    const unsubDnd = api.onDndStatusChange ? api.onDndStatusChange(setDndStatus) : () => {};
 
     const handleOpenDnsModal = () => setDnsModalOpen(true);
     window.addEventListener('kairosflow-open-dns-modal', handleOpenDnsModal);
@@ -45,6 +69,8 @@ const DesktopWebShell: React.FC = () => {
     return () => {
       unsubStrict();
       unsubDns();
+      unsubAppBlocker();
+      unsubDnd();
       window.removeEventListener('kairosflow-open-dns-modal', handleOpenDnsModal);
     };
   }, []);
@@ -58,7 +84,9 @@ const DesktopWebShell: React.FC = () => {
       <DesktopTitleBar
         isStrictLocked={isStrictLocked}
         dnsStatus={dnsStatus}
+        hasActiveTools={appBlockerStatus.isActive || dndStatus.isActive}
         onOpenDnsModal={() => setDnsModalOpen(true)}
+        onOpenToolsModal={() => setToolsModalOpen(true)}
       />
 
       <div className="kf-desktop-content">
@@ -77,6 +105,13 @@ const DesktopWebShell: React.FC = () => {
         isOpen={dnsModalOpen}
         onClose={() => setDnsModalOpen(false)}
         dnsStatus={dnsStatus}
+      />
+
+      <DesktopToolsModal
+        isOpen={toolsModalOpen}
+        onClose={() => setToolsModalOpen(false)}
+        appBlockerStatus={appBlockerStatus}
+        dndStatus={dndStatus}
       />
     </div>
   );
