@@ -29,6 +29,7 @@ let miniWindow = null;
 let tray = null;
 let isQuitting = false;
 let isStrictLocked = false;
+let isUserPinnedOnTop = false;
 let strictFocusWatchdog = null;
 let dnsBlocker = null;
 let localHttpServer = null;
@@ -456,7 +457,7 @@ function applyStrictWindowLock(locked) {
     } else {
       mainWindow.setClosable(true);
       mainWindow.setMinimizable(true);
-      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setAlwaysOnTop(isUserPinnedOnTop, isUserPinnedOnTop ? 'floating' : 'normal');
       if (mainWindow.isKiosk()) {
         mainWindow.setKiosk(false);
       }
@@ -929,13 +930,23 @@ function setupIpcHandlers() {
 
   ipcMain.handle('window:get-state', () => {
     if (!mainWindow || mainWindow.isDestroyed()) {
-      return { isMaximized: false, isFullScreen: false, isStrictLocked };
+      return { isMaximized: false, isFullScreen: false, isStrictLocked, isAlwaysOnTop: isUserPinnedOnTop };
     }
     return {
       isMaximized: mainWindow.isMaximized(),
       isFullScreen: mainWindow.isFullScreen() || mainWindow.isKiosk(),
       isStrictLocked,
+      isAlwaysOnTop: isUserPinnedOnTop,
     };
+  });
+
+  ipcMain.handle('window:toggle-pin', (_event, forceState) => {
+    if (!mainWindow || mainWindow.isDestroyed() || isStrictLocked) {
+      return isUserPinnedOnTop;
+    }
+    isUserPinnedOnTop = typeof forceState === 'boolean' ? forceState : !isUserPinnedOnTop;
+    mainWindow.setAlwaysOnTop(isUserPinnedOnTop, isUserPinnedOnTop ? 'floating' : 'normal');
+    return isUserPinnedOnTop;
   });
 
   ipcMain.handle('mini:toggle', (_event, forceState) => {

@@ -204,7 +204,8 @@ export interface KairosDesktopBridge {
   closeToTray: () => Promise<void>;
   showMainWindow: () => Promise<void>;
   setFullscreen: (enabled: boolean) => Promise<boolean>;
-  getWindowState: () => Promise<{ isMaximized: boolean; isFullScreen: boolean; isStrictLocked?: boolean }>;
+  getWindowState: () => Promise<{ isMaximized: boolean; isFullScreen: boolean; isStrictLocked?: boolean; isAlwaysOnTop?: boolean }>;
+  toggleAlwaysOnTop: (forceState?: boolean) => Promise<boolean>;
   toggleMiniTimer: (forceState?: boolean) => Promise<boolean>;
   closeMiniTimer: () => Promise<boolean>;
   isMiniTimerOpen: () => Promise<boolean>;

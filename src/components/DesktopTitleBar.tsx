@@ -5,8 +5,10 @@ import {
   Copy,
   X,
   Shield,
+  ShieldCheck,
   Lock,
   PictureInPicture2,
+  Pin,
   RefreshCw,
   Download,
   RotateCw,
@@ -31,13 +33,24 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   onOpenDnsModal,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
+  const [isPinned, setIsPinned] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [updaterStatus, setUpdaterStatus] = useState<UpdaterStatus>(INITIAL_UPDATER_STATUS);
   const [showUpToDateBadge, setShowUpToDateBadge] = useState(false);
 
   useEffect(() => {
     const api = window.kairosDesktop;
     if (!api) return;
-    api.getWindowState().then((s) => setIsMaximized(Boolean(s.isMaximized))).catch(() => {});
+    api
+      .getWindowState()
+      .then((s) => {
+        setIsMaximized(Boolean(s.isMaximized));
+        setIsPinned(Boolean(s.isAlwaysOnTop));
+      })
+      .catch(() => {});
+    if (typeof api.dnsCheckAdmin === 'function') {
+      api.dnsCheckAdmin().then((ok) => setIsAdmin(Boolean(ok))).catch(() => {});
+    }
     const unsubWin = api.onWindowStateChange((s) => {
       setIsMaximized(Boolean(s.isMaximized));
     });
@@ -190,6 +203,16 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
           </span>
         )}
 
+        {isAdmin && (
+          <span
+            className="kf-desktop-admin-badge"
+            title="Running with Administrator privileges — Class DNS Blocker ready"
+          >
+            <ShieldCheck size={10} />
+            Admin
+          </span>
+        )}
+
         {isStrictLocked && (
           <span className="kf-desktop-pill kf-desktop-pill-strict" title="Window switching & closing locked until Strict session ends">
             <Lock size={11} />
@@ -222,6 +245,23 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
           >
             <Shield size={13} />
             <span>Class DNS</span>
+          </button>
+        )}
+
+        {!isStrictLocked && (
+          <button
+            type="button"
+            className={`kf-desktop-tool-btn ${isPinned ? 'kf-desktop-pin-active' : ''}`}
+            onClick={() => {
+              window.kairosDesktop
+                ?.toggleAlwaysOnTop()
+                .then((pinned) => setIsPinned(Boolean(pinned)))
+                .catch(() => {});
+            }}
+            title={isPinned ? 'Unpin window from always-on-top' : 'Pin KairosFlow window above all other apps'}
+          >
+            <Pin size={12} />
+            <span>{isPinned ? 'Pinned' : 'Pin'}</span>
           </button>
         )}
 

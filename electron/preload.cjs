@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('kairosDesktop', {
   showMainWindow: () => ipcRenderer.invoke('window:show-main'),
   setFullscreen: (enabled) => ipcRenderer.invoke('window:set-fullscreen', Boolean(enabled)),
   getWindowState: () => ipcRenderer.invoke('window:get-state'),
+  toggleAlwaysOnTop: (forceState) => ipcRenderer.invoke('window:toggle-pin', forceState),
 
   // Mini floating timer window
   toggleMiniTimer: (forceState) => ipcRenderer.invoke('mini:toggle', forceState),
