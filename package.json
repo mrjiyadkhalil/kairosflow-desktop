@@ -13,6 +13,8 @@
     "build:fast": "npm run build && electron-builder --win --dir",
     "build:portable-fast": "npm run build && electron-builder --win portable --config.compression=store",
     "build:win": "npm run generate:icons && npm run build && electron-builder --win",
+    "build:mac": "npm run generate:icons && npm run build && electron-builder --mac",
+    "build:linux": "npm run generate:icons && npm run build && electron-builder --linux",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -92,6 +94,49 @@
     },
     "portable": {
       "artifactName": "KairosFlow-Desktop-${version}-Portable.${ext}"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "KairosFlow-Desktop-${version}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "category": "Utility",
+      "icon": "build/icon.png",
+      "maintainer": "KairosFlow <mrjiyadkhalil@gmail.com>",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "KairosFlow-Desktop-${version}-linux-${arch}.${ext}"
     }
   }
 }
