@@ -808,6 +808,21 @@ async fn updater_install(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Request Administrator privileges right on startup (release Windows builds)
+    // before single-instance lock so Class Mode DNS Blocker works immediately.
+    #[cfg(all(target_os = "windows", not(debug_assertions)))]
+    {
+        let args: Vec<String> = std::env::args().collect();
+        let skip_elevate = args
+            .iter()
+            .any(|a| a == "--elevate-attempted" || a == "--no-elevate");
+        if !skip_elevate && !dns_blocker::check_is_admin() {
+            if dns_blocker::relaunch_as_admin() {
+                std::process::exit(0);
+            }
+        }
+    }
+
     #[cfg(target_os = "macos")]
     let shortcut_mods = Modifiers::SUPER | Modifiers::SHIFT;
     #[cfg(not(target_os = "macos"))]
