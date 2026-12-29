@@ -53,20 +53,27 @@ jobs:
             bundles: appimage,deb
             artifact_name: KairosFlow-Desktop-Linux
 
-    if: >-
-      github.event_name == 'push' ||
-      inputs.platforms == 'all' ||
-      inputs.platforms == matrix.platform_key ||
-      (inputs.platforms == 'mac-linux' && (matrix.platform_key == 'macos' || matrix.platform_key == 'linux'))
-
     runs-on: ${{ matrix.os }}
 
     steps:
+      - name: Check if platform is selected
+        id: check
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.platforms }}" = "all" ] || [ "${{ inputs.platforms }}" = "${{ matrix.platform_key }}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.platforms }}" = "mac-linux" ] && ( [ "${{ matrix.platform_key }}" = "macos" ] || [ "${{ matrix.platform_key }}" = "linux" ] ); then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.check.outputs.run == 'true'
         uses: actions/checkout@v4
 
       - name: Install Linux system dependencies
-        if: matrix.platform_key == 'linux'
+        if: steps.check.outputs.run == 'true' && matrix.platform_key == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -78,26 +85,30 @@ jobs:
             libayatana-appindicator3-dev
 
       - name: Setup Node.js
+        if: steps.check.outputs.run == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
 
       - name: Setup Rust stable
+        if: steps.check.outputs.run == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_target }}
 
       - name: Rust cache
+        if: steps.check.outputs.run == 'true'
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
 
       - name: Install frontend dependencies
+        if: steps.check.outputs.run == 'true'
         run: npm ci
 
       - name: Build & publish Tauri v2 app (with GitHub Release)
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag_name != ''
+        if: steps.check.outputs.run == 'true' && (startsWith(github.ref, 'refs/tags/v') || inputs.tag_name != '')
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -111,18 +122,15 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         with:
-          tagName: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref_name }}
-          releaseName: 'KairosFlow Desktop ${{ inputs.tag_name != '''' && inputs.tag_name || github.ref_name }}'
-          releaseBody: 'See the assets below to download and install KairosFlow Desktop (Tauri v2).'
+          tagName: ${{ inputs.tag_name || github.ref_name }}
+          releaseName: KairosFlow Desktop ${{ inputs.tag_name || github.ref_name }}
+          releaseBody: See the assets below to download and install KairosFlow Desktop (Tauri v2).
           releaseDraft: false
           prerelease: false
-          args: >-
-            --target ${{ matrix.rust_target }}
-            --bundles ${{ matrix.bundles }}
-            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--config {"bundle":{"createUpdaterArtifacts":false}}' || '' }}
+          args: --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
 
       - name: Build Tauri v2 app (artifact-only workflow_dispatch)
-        if: github.event_name == 'workflow_dispatch' && inputs.tag_name == ''
+        if: steps.check.outputs.run == 'true' && github.event_name == 'workflow_dispatch' && inputs.tag_name == ''
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -136,12 +144,10 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         with:
-          args: >-
-            --target ${{ matrix.rust_target }}
-            --bundles ${{ matrix.bundles }}
-            ${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' && '--config {"bundle":{"createUpdaterArtifacts":false}}' || '' }}
+          args: --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
 
       - name: Upload Build Artifacts
+        if: steps.check.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
