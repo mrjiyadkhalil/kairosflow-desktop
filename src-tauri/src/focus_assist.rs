@@ -67,6 +67,7 @@ struct FocusAssistInner {
 
 pub struct WindowsFocusAssist {
     config_path: PathBuf,
+    #[cfg(target_os = "windows")]
     backup_path: PathBuf,
     inner: Mutex<FocusAssistInner>,
 }
@@ -74,10 +75,12 @@ pub struct WindowsFocusAssist {
 impl WindowsFocusAssist {
     pub fn new(user_data_dir: PathBuf) -> Self {
         let config_path = user_data_dir.join("focus-dnd-config.json");
+        #[cfg(target_os = "windows")]
         let backup_path = user_data_dir.join("focus-dnd-backup.json");
         let config = Self::load_config(&config_path);
         Self {
             config_path,
+            #[cfg(target_os = "windows")]
             backup_path,
             inner: Mutex::new(FocusAssistInner {
                 is_active: false,
