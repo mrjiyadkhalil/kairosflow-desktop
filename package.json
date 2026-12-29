@@ -1,6 +1,6 @@
 {
   "name": "kairosflow-desktop",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "KairosFlow Desktop — Ultra-Minimal Zen Studio Pomodoro & Deep Focus Application",
   "license": "MIT",
   "author": "KairosFlow",
@@ -12,7 +12,6 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "generate:icons": "node scripts/generate-icons.cjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -24,7 +23,6 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
-    "cross-env": "^7.0.3",
     "firebase": "^11.4.0",
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
