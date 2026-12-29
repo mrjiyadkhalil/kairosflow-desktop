@@ -35,21 +35,19 @@ jobs:
           - os: windows-latest
             platform_key: windows
             rust_target: x86_64-pc-windows-msvc
+            toolchain_targets: x86_64-pc-windows-msvc
             bundles: nsis
             artifact_name: KairosFlow-Desktop-Windows
           - os: macos-latest
             platform_key: macos
-            rust_target: aarch64-apple-darwin
+            rust_target: universal-apple-darwin
+            toolchain_targets: aarch64-apple-darwin,x86_64-apple-darwin
             bundles: app,dmg
-            artifact_name: KairosFlow-Desktop-macOS-arm64
-          - os: macos-latest
-            platform_key: macos
-            rust_target: x86_64-apple-darwin
-            bundles: app,dmg
-            artifact_name: KairosFlow-Desktop-macOS-x64
+            artifact_name: KairosFlow-Desktop-macOS-Universal
           - os: ubuntu-22.04
             platform_key: linux
             rust_target: x86_64-unknown-linux-gnu
+            toolchain_targets: x86_64-unknown-linux-gnu
             bundles: appimage,deb
             artifact_name: KairosFlow-Desktop-Linux
 
@@ -99,7 +97,7 @@ jobs:
         if: steps.check.outputs.run == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.rust_target }}
+          targets: ${{ matrix.toolchain_targets }}
 
       - name: Rust cache
         if: steps.check.outputs.run == 'true'
