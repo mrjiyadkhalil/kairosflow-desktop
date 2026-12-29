@@ -1,6 +1,6 @@
 [package]
 name = "kairosflow-desktop"
-version = "2.0.1"
+version = "2.0.2"
 description = "KairosFlow Desktop — Ultra-Minimal Zen Studio Pomodoro & Deep Focus Application"
 authors = ["KairosFlow"]
 license = "MIT"
