@@ -218,6 +218,7 @@ export interface UpdaterStatus {
 
 export interface KairosDesktopBridge {
   isElectron: boolean;
+  isTauri?: boolean;
   platform: string;
   minimize: () => Promise<void>;
   maximizeToggle: () => Promise<boolean>;

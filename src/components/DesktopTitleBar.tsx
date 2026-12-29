@@ -195,10 +195,19 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   };
 
   return (
-    <div className={`kf-desktop-bar ${isStrictLocked ? 'strict-locked' : ''}`}>
-      <div className="kf-desktop-bar-left">
-        <img src="/icon.png" alt="KairosFlow" className="kf-desktop-brand-icon" />
-        <span className="kf-desktop-brand-text">KairosFlow Desktop</span>
+    <div
+      className={`kf-desktop-bar ${isStrictLocked ? 'strict-locked' : ''}`}
+      data-tauri-drag-region={!isStrictLocked ? '' : undefined}
+      onDoubleClick={(e) => {
+        if (isStrictLocked) return;
+        const target = e.target as HTMLElement;
+        if (target.closest('button')) return;
+        window.kairosDesktop?.maximizeToggle().catch(() => {});
+      }}
+    >
+      <div className="kf-desktop-bar-left" data-tauri-drag-region={!isStrictLocked ? '' : undefined}>
+        <img src="/icon.png" alt="KairosFlow" className="kf-desktop-brand-icon" data-tauri-drag-region={!isStrictLocked ? '' : undefined} />
+        <span className="kf-desktop-brand-text" data-tauri-drag-region={!isStrictLocked ? '' : undefined}>KairosFlow Desktop</span>
         {updaterStatus.currentVersion && (
           <span
             className="kf-desktop-version-badge"

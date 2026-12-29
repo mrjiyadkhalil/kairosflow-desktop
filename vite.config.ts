@@ -4,8 +4,9 @@ import path from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  clearScreen: false,
   base: './',
-  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_', 'TAURI_ENV_'],
   resolve: {
     alias: {
       'next/link': path.resolve(__dirname, 'src/shims/next-link.tsx'),

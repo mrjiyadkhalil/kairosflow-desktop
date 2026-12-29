@@ -51,7 +51,7 @@ export const MiniTimerApp: React.FC = () => {
       : 'Focus';
 
   return (
-    <div className="mini-shell">
+    <div className="mini-shell" data-tauri-drag-region>
       <div className="mini-progress-bar">
         <div
           className="mini-progress-fill"
@@ -59,10 +59,10 @@ export const MiniTimerApp: React.FC = () => {
         />
       </div>
 
-      <div className="mini-top">
-        <div className="mini-mode-wrap">
+      <div className="mini-top" data-tauri-drag-region>
+        <div className="mini-mode-wrap" data-tauri-drag-region>
           <span className={`mini-dot ${state.isRunning ? 'running' : ''}`} />
-          <span className="mini-mode-label">{modeName}</span>
+          <span className="mini-mode-label" data-tauri-drag-region>{modeName}</span>
         </div>
         <div className="mini-top-actions">
           <button
@@ -82,11 +82,11 @@ export const MiniTimerApp: React.FC = () => {
         </div>
       </div>
 
-      <div className="mini-main">
-        <div className="mini-clock-col">
-          <div className="mini-clock">{formatTimer(state.timeLeft, state.hideSeconds)}</div>
+      <div className="mini-main" data-tauri-drag-region>
+        <div className="mini-clock-col" data-tauri-drag-region>
+          <div className="mini-clock" data-tauri-drag-region>{formatTimer(state.timeLeft, state.hideSeconds)}</div>
           {state.activeTaskTitle && (
-            <div className="mini-task" title={state.activeTaskTitle}>
+            <div className="mini-task" title={state.activeTaskTitle} data-tauri-drag-region>
               {state.activeTaskTitle}
             </div>
           )}
