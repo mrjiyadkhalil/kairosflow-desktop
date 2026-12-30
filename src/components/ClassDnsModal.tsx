@@ -67,9 +67,15 @@ interface ClassDnsModalProps {
   isOpen: boolean;
   onClose: () => void;
   dnsStatus: DnsStatus;
+  isFocusSessionActive?: boolean;
 }
 
-export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, dnsStatus }) => {
+export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({
+  isOpen,
+  onClose,
+  dnsStatus,
+  isFocusSessionActive = false,
+}) => {
   const [allowedSites, setAllowedSites] = useState<string[]>(() => loadAllowedSites());
   const [autoEnable, setAutoEnable] = useState<boolean>(() => loadDnsAutoEnable());
   const [presets, setPresets] = useState<DnsPresetSite[]>([]);
@@ -94,6 +100,7 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
   if (!isOpen) return null;
 
   const updateList = async (next: string[]) => {
+    if (isFocusSessionActive) return;
     const unique = Array.from(new Set(next));
     setAllowedSites(unique);
     saveAllowedSites(unique);
@@ -104,6 +111,7 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
 
   const handleAddDomain = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFocusSessionActive) return;
     const cleaned = cleanDomainInput(newDomain);
     if (!cleaned || !cleaned.includes('.')) {
       setFeedback('Please enter a valid domain like udvash.com or coursera.org');
@@ -115,10 +123,12 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
   };
 
   const handleRemoveDomain = async (domain: string) => {
+    if (isFocusSessionActive) return;
     await updateList(allowedSites.filter((d) => d !== domain));
   };
 
   const togglePreset = async (domain: string) => {
+    if (isFocusSessionActive) return;
     if (allowedSites.includes(domain)) {
       await handleRemoveDomain(domain);
     } else {
@@ -127,6 +137,7 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
   };
 
   const handleManualToggleDns = async () => {
+    if (isFocusSessionActive) return;
     const api = window.kairosDesktop;
     if (!api) return;
     setBusy(true);
@@ -175,6 +186,16 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
         </div>
 
         <div className="kf-desktop-modal-body">
+          {isFocusSessionActive && (
+            <div className="kf-dns-alert kf-dns-alert-warn">
+              <Lock size={15} />
+              <div className="kf-dns-alert-text">
+                <strong>Focus Session Active — Settings Locked</strong>
+                <span>Class DNS settings cannot be edited while a Focus session is running.</span>
+              </div>
+            </div>
+          )}
+
           {/* Admin Warning Banner */}
           {isAdmin === false && !dnsStatus.isActive && (
             <div className="kf-dns-alert kf-dns-alert-warn">
@@ -208,14 +229,14 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
             <button
               className={`kf-dns-btn ${dnsStatus.isActive ? 'kf-dns-btn-danger' : 'kf-dns-btn-accent'}`}
               onClick={handleManualToggleDns}
-              disabled={busy}
+              disabled={busy || isFocusSessionActive}
             >
               {busy ? 'Working...' : dnsStatus.isActive ? 'Stop DNS Now' : 'Test DNS Now'}
             </button>
           </div>
 
           {/* Auto-enable toggle */}
-          <label className="kf-dns-toggle-row">
+          <label className={`kf-dns-toggle-row ${isFocusSessionActive ? 'kf-locked-control' : ''}`}>
             <div>
               <strong>Auto-activate DNS Blocker during Class Mode</strong>
               <span>Turns on DNS whitelist when a Class Mode session starts, and restores normal DNS when it ends.</span>
@@ -223,7 +244,9 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
             <input
               type="checkbox"
               checked={autoEnable}
+              disabled={isFocusSessionActive}
               onChange={(e) => {
+                if (isFocusSessionActive) return;
                 setAutoEnable(e.target.checked);
                 saveDnsAutoEnable(e.target.checked);
               }}
@@ -235,10 +258,11 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
             <input
               type="text"
               value={newDomain}
+              disabled={isFocusSessionActive}
               onChange={(e) => setNewDomain(e.target.value)}
               placeholder="Add allowed website (e.g. udvash.com, 10minuteschool.com, coursera.org)"
             />
-            <button type="submit" className="kf-dns-btn kf-dns-btn-accent">
+            <button type="submit" className="kf-dns-btn kf-dns-btn-accent" disabled={isFocusSessionActive}>
               <Plus size={14} />
               Allow
             </button>
@@ -261,6 +285,7 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
                       key={p.id}
                       type="button"
                       className={`kf-dns-preset-chip ${selected ? 'selected' : ''}`}
+                      disabled={isFocusSessionActive}
                       onClick={() => togglePreset(p.domain)}
                     >
                       {selected ? '✓ ' : '+ '}
@@ -286,6 +311,7 @@ export const ClassDnsModal: React.FC<ClassDnsModalProps> = ({ isOpen, onClose, d
                     {domain}
                     <button
                       type="button"
+                      disabled={isFocusSessionActive}
                       onClick={() => handleRemoveDomain(domain)}
                       aria-label={`Remove ${domain}`}
                     >

@@ -25,8 +25,142 @@ let currentSoundId = null;
 let currentVolume = 0.5;
 let isSoundActive = false;
 
-// Custom audio HTMLAudioElement reference
+// Custom audio HTMLAudioElement reference & playback health state
 let customAudioEl = null;
+let customAudioUserPaused = false;
+let customAudioWatchdog = null;
+let customAudioRecovering = false;
+let customAudioLastTime = -1;
+let customAudioStallTicks = 0;
+
+function clearCustomAudioWatchdog() {
+  if (customAudioWatchdog) {
+    clearInterval(customAudioWatchdog);
+    customAudioWatchdog = null;
+  }
+  customAudioLastTime = -1;
+  customAudioStallTicks = 0;
+}
+
+function updateMediaSessionState(state, title = null) {
+  try {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    navigator.mediaSession.playbackState = state;
+    if (title && typeof window !== 'undefined' && typeof window.MediaMetadata === 'function') {
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title,
+        artist: 'KairosFlow Focus Audio',
+      });
+    }
+  } catch (e) {}
+}
+
+async function recoverStalledCustomAudio(audio) {
+  if (!audio || customAudioEl !== audio || customAudioUserPaused || customAudioRecovering) return;
+  if (audio.ended) return;
+
+  customAudioRecovering = true;
+  audio._isRecovering = true;
+
+  try {
+    const resumeTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    const wasLooping = audio.loop;
+    const vol = audio.volume;
+
+    // If this track is still streaming from an IndexedDB disk-backed Blob,
+    // materialize it into RAM once (for files up to 150 MB) to eliminate
+    // Chromium/WebView2 disk-handle stalls mid-playback.
+    if (
+      !audio._isInMemory &&
+      audio._sourceBlob &&
+      typeof audio._sourceBlob.arrayBuffer === 'function' &&
+      audio._sourceBlob.size <= 150 * 1024 * 1024
+    ) {
+      try {
+        const buf = await audio._sourceBlob.arrayBuffer();
+        if (customAudioEl !== audio || customAudioUserPaused) return;
+        const memBlob = new Blob([buf], { type: audio._sourceBlob.type || 'audio/mpeg' });
+        const nextUrl = URL.createObjectURL(memBlob);
+        const oldUrl = audio._blobUrl;
+        audio.pause();
+        audio.src = nextUrl;
+        audio._blobUrl = nextUrl;
+        audio._isInMemory = true;
+        audio.loop = wasLooping;
+        audio.volume = vol;
+        audio.load();
+        if (oldUrl) {
+          try { URL.revokeObjectURL(oldUrl); } catch (e) {}
+        }
+        await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            audio.removeEventListener('loadedmetadata', finish);
+            audio.removeEventListener('canplay', finish);
+            resolve();
+          };
+          audio.addEventListener('loadedmetadata', finish, { once: true });
+          audio.addEventListener('canplay', finish, { once: true });
+          setTimeout(finish, 1200);
+        });
+        if (customAudioEl !== audio || customAudioUserPaused) return;
+        if (resumeTime > 0 && (!Number.isFinite(audio.duration) || resumeTime < audio.duration - 0.25)) {
+          try { audio.currentTime = resumeTime; } catch (e) {}
+        }
+        await audio.play().catch(() => {});
+        customAudioLastTime = Number.isFinite(audio.currentTime) ? audio.currentTime : resumeTime;
+        customAudioStallTicks = 0;
+        return;
+      } catch (e) {
+        // Fall through to simple pause/seek/play recovery
+      }
+    }
+
+    // Standard pipeline reset (equivalent to manual pause + play)
+    audio.pause();
+    if (resumeTime > 0 && (!Number.isFinite(audio.duration) || resumeTime < audio.duration - 0.25)) {
+      try { audio.currentTime = resumeTime; } catch (e) {}
+    }
+    await audio.play().catch(() => {});
+    customAudioLastTime = Number.isFinite(audio.currentTime) ? audio.currentTime : resumeTime;
+    customAudioStallTicks = 0;
+  } finally {
+    audio._isRecovering = false;
+    customAudioRecovering = false;
+  }
+}
+
+function startCustomAudioWatchdog(audio) {
+  clearCustomAudioWatchdog();
+  if (!audio) return;
+  customAudioLastTime = Number.isFinite(audio.currentTime) ? audio.currentTime : -1;
+  customAudioStallTicks = 0;
+
+  customAudioWatchdog = setInterval(() => {
+    if (customAudioEl !== audio) {
+      clearCustomAudioWatchdog();
+      return;
+    }
+    if (customAudioUserPaused || customAudioRecovering || audio.paused || audio.ended) {
+      customAudioStallTicks = 0;
+      return;
+    }
+    const nowTime = Number.isFinite(audio.currentTime) ? audio.currentTime : -1;
+    // If playback is supposedly running but currentTime hasn't moved across 2 ticks (~4s), recover
+    if (nowTime >= 0 && Math.abs(nowTime - customAudioLastTime) < 0.05) {
+      customAudioStallTicks += 1;
+      if (customAudioStallTicks >= 2) {
+        customAudioStallTicks = 0;
+        recoverStalledCustomAudio(audio);
+      }
+    } else {
+      customAudioStallTicks = 0;
+      customAudioLastTime = nowTime;
+    }
+  }, 2000);
+}
 
 function getAudioContext() {
   if (typeof window === 'undefined') return null;
@@ -1146,7 +1280,7 @@ export async function deleteCustomAudioFile(id) {
 }
 
 // Custom Audio File Playback
-export function playCustomAudio(blob, volume = 50, onTimeUpdate = null, onEnded = null, loop = true, sourceId = null) {
+export function playCustomAudio(blob, volume = 50, onTimeUpdate = null, onEnded = null, loop = true, sourceId = null, trackTitle = null) {
   if (!blob) return null;
 
   stopAmbientSound();
@@ -1165,37 +1299,84 @@ export function playCustomAudio(blob, volume = 50, onTimeUpdate = null, onEnded 
     if (!sameTrack) {
       stopCustomAudio();
       const url = URL.createObjectURL(blob);
-      customAudioEl = new Audio(url);
-      customAudioEl._blobUrl = url;
-      customAudioEl._sourceBlob = blob;
-      customAudioEl._sourceId = sourceId != null ? sourceId : null;
+      const el = typeof document !== 'undefined' ? document.createElement('audio') : new Audio();
+      el.src = url;
+      el.preload = 'auto';
+      el.playsInline = true;
+      el.style.display = 'none';
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.appendChild(el);
+      }
+      el._blobUrl = url;
+      el._sourceBlob = blob;
+      el._sourceId = sourceId != null ? sourceId : null;
+      el._trackTitle = trackTitle || null;
+      el._isInMemory = false;
+      el._isRecovering = false;
+      customAudioEl = el;
     }
 
     const audio = customAudioEl;
     audio.loop = loop;
     audio.volume = Math.max(0, Math.min(100, volume)) / 100;
+    if (trackTitle) audio._trackTitle = trackTitle;
 
     if (onTimeUpdate) {
-      const updateProgress = () => {
-        if (customAudioEl === audio) {
-          onTimeUpdate({
-            currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
-            duration: Number.isFinite(audio.duration) ? audio.duration : 0
-          });
+      let lastEmittedSec = -1;
+      let lastEmittedDur = -1;
+      const emitProgress = (force = false) => {
+        if (customAudioEl !== audio) return;
+        const ct = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+        const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+        const roundedSec = Math.floor(ct);
+        // Throttle timeupdate callbacks to once per displayed second so we don't
+        // re-render the entire app 4-15 times/sec and starve the audio pipeline.
+        if (!force && roundedSec === lastEmittedSec && Math.abs(dur - lastEmittedDur) < 0.5) {
+          return;
         }
+        lastEmittedSec = roundedSec;
+        lastEmittedDur = dur;
+        onTimeUpdate({ currentTime: ct, duration: dur });
       };
-      audio.ontimeupdate = updateProgress;
-      audio.onloadedmetadata = updateProgress;
-      audio.ondurationchange = updateProgress;
-      audio.onseeked = updateProgress;
-      updateProgress();
+      audio.ontimeupdate = () => emitProgress(false);
+      audio.onloadedmetadata = () => emitProgress(true);
+      audio.ondurationchange = () => emitProgress(true);
+      audio.onseeked = () => emitProgress(true);
+      audio._forceProgressUpdate = () => emitProgress(true);
+      emitProgress(true);
     }
 
     if (onEnded) {
       audio.onended = () => {
-        if (customAudioEl === audio) onEnded();
+        if (customAudioEl === audio) {
+          clearCustomAudioWatchdog();
+          updateMediaSessionState('paused');
+          onEnded();
+        }
       };
     }
+
+    // Automatic stall/buffering recovery for Chromium & WebView2
+    let stallTimer = null;
+    const scheduleStallRecovery = () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stallTimer = null;
+        if (customAudioEl === audio && !customAudioUserPaused && !audio.paused && !audio.ended) {
+          recoverStalledCustomAudio(audio);
+        }
+      }, 1500);
+    };
+    const clearStallTimer = () => {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+    audio.onstalled = scheduleStallRecovery;
+    audio.onwaiting = scheduleStallRecovery;
+    audio.onplaying = clearStallTimer;
+    audio._clearStallTimer = clearStallTimer;
 
     return resumeCustomAudio();
   } catch (e) {
@@ -1205,19 +1386,32 @@ export function playCustomAudio(blob, volume = 50, onTimeUpdate = null, onEnded 
 }
 
 export function pauseCustomAudio() {
+  customAudioUserPaused = true;
+  clearCustomAudioWatchdog();
   if (customAudioEl) {
     try {
+      customAudioEl._clearStallTimer?.();
       customAudioEl.pause();
-      customAudioEl.ontimeupdate?.();
+      customAudioEl._forceProgressUpdate?.();
+      updateMediaSessionState('paused');
     } catch (e) {}
   }
 }
 
 export function resumeCustomAudio() {
+  customAudioUserPaused = false;
   if (customAudioEl) {
     try {
-      customAudioEl.play().catch((err) => console.warn('Audio resume error:', err));
-      return customAudioEl;
+      const audio = customAudioEl;
+      audio.play()
+        .then(() => {
+          if (customAudioEl === audio && !customAudioUserPaused) {
+            updateMediaSessionState('playing', audio._trackTitle || 'Custom Focus Audio');
+            startCustomAudioWatchdog(audio);
+          }
+        })
+        .catch((err) => console.warn('Audio resume error:', err));
+      return audio;
     } catch (e) {}
   }
   return null;
@@ -1227,6 +1421,8 @@ export function seekCustomAudio(timeInSeconds) {
   if (customAudioEl && !isNaN(timeInSeconds) && isFinite(timeInSeconds)) {
     try {
       customAudioEl.currentTime = timeInSeconds;
+      customAudioLastTime = timeInSeconds;
+      customAudioStallTicks = 0;
     } catch (e) {}
   }
 }
@@ -1238,10 +1434,14 @@ export function setCustomAudioLoop(isLoop) {
 }
 
 export function stopCustomAudio() {
+  customAudioUserPaused = true;
+  clearCustomAudioWatchdog();
+  updateMediaSessionState('none');
   if (customAudioEl) {
     const audio = customAudioEl;
     customAudioEl = null;
     try {
+      audio._clearStallTimer?.();
       audio.ontimeupdate = null;
       audio.onloadedmetadata = null;
       audio.ondurationchange = null;
@@ -1250,11 +1450,17 @@ export function stopCustomAudio() {
       audio.onplay = null;
       audio.onpause = null;
       audio.onerror = null;
+      audio.onstalled = null;
+      audio.onwaiting = null;
+      audio.onplaying = null;
       audio.pause();
       if (audio._blobUrl) {
         URL.revokeObjectURL(audio._blobUrl);
       }
       audio.src = '';
+      if (audio.parentNode) {
+        audio.parentNode.removeChild(audio);
+      }
     } catch (e) {}
   }
 }

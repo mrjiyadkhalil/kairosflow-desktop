@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   FileJson,
   Sliders,
+  Lock,
 } from 'lucide-react';
 import type { AppBlockerPreset, AppBlockerStatus, FocusDndStatus } from '../types';
 
@@ -18,6 +19,7 @@ interface DesktopToolsModalProps {
   onClose: () => void;
   appBlockerStatus: AppBlockerStatus;
   dndStatus: FocusDndStatus;
+  isFocusSessionActive?: boolean;
 }
 
 type ToolTab = 'apps' | 'dnd' | 'backup';
@@ -44,6 +46,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
   onClose,
   appBlockerStatus,
   dndStatus,
+  isFocusSessionActive = false,
 }) => {
   const [tab, setTab] = useState<ToolTab>('apps');
   const [presets, setPresets] = useState<AppBlockerPreset[]>([]);
@@ -66,6 +69,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
   };
 
   const togglePresetApp = async (processName: string) => {
+    if (isFocusSessionActive) return;
     const api = window.kairosDesktop;
     if (!api) return;
     const exists = appBlockerStatus.blockedApps.some(
@@ -79,6 +83,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
 
   const handleAddCustomApp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFocusSessionActive) return;
     const api = window.kairosDesktop;
     const trimmed = customApp.trim();
     if (!api || !trimmed) return;
@@ -90,6 +95,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
   };
 
   const handleRemoveApp = async (exe: string) => {
+    if (isFocusSessionActive) return;
     const api = window.kairosDesktop;
     if (!api) return;
     const next = appBlockerStatus.blockedApps.filter((a) => a !== exe);
@@ -278,6 +284,16 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
         </div>
 
         <div className="kf-desktop-modal-body">
+          {isFocusSessionActive && (tab === 'apps' || tab === 'dnd') && (
+            <div className="kf-dns-alert kf-dns-alert-warn">
+              <Lock size={15} />
+              <div className="kf-dns-alert-text">
+                <strong>Focus Session Active — Settings Locked</strong>
+                <span>Focus tools cannot be edited while a Focus session is running.</span>
+              </div>
+            </div>
+          )}
+
           {feedback && (
             <div className={`kf-dns-feedback ${feedback.isError ? 'error' : ''}`}>
               {feedback.text}
@@ -303,7 +319,9 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                 <button
                   type="button"
                   className={`kf-dns-btn ${appBlockerStatus.isActive ? 'kf-dns-btn-danger' : 'kf-dns-btn-accent'}`}
+                  disabled={isFocusSessionActive}
                   onClick={() => {
+                    if (isFocusSessionActive) return;
                     if (appBlockerStatus.isActive) {
                       window.kairosDesktop?.appBlockerStop();
                     } else {
@@ -315,7 +333,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                 </button>
               </div>
 
-              <label className="kf-dns-toggle-row">
+              <label className={`kf-dns-toggle-row ${isFocusSessionActive ? 'kf-locked-control' : ''}`}>
                 <div>
                   <strong>Auto-enable during Focus sessions</strong>
                   <span>Starts blocking automatically when Focus begins and stops on break/pause.</span>
@@ -323,7 +341,9 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                 <input
                   type="checkbox"
                   checked={appBlockerStatus.enabledWithFocus}
+                  disabled={isFocusSessionActive}
                   onChange={(e) => {
+                    if (isFocusSessionActive) return;
                     window.kairosDesktop?.appBlockerUpdateConfig({
                       enabledWithFocus: e.target.checked,
                     });
@@ -343,6 +363,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                         key={p.id}
                         type="button"
                         className={`kf-dns-preset-chip ${selected ? 'selected' : ''}`}
+                        disabled={isFocusSessionActive}
                         onClick={() => togglePresetApp(p.processName)}
                       >
                         {selected ? '✓ ' : '+ '}
@@ -357,10 +378,11 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                 <input
                   type="text"
                   value={customApp}
+                  disabled={isFocusSessionActive}
                   onChange={(e) => setCustomApp(e.target.value)}
                   placeholder="Add custom app process (e.g. chrome.exe, steam.exe)"
                 />
-                <button type="submit" className="kf-dns-btn kf-dns-btn-accent">
+                <button type="submit" className="kf-dns-btn kf-dns-btn-accent" disabled={isFocusSessionActive}>
                   <Plus size={14} />
                   Add
                 </button>
@@ -379,6 +401,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                         {exe}
                         <button
                           type="button"
+                          disabled={isFocusSessionActive}
                           onClick={() => handleRemoveApp(exe)}
                           title={`Remove ${exe}`}
                         >
@@ -411,7 +434,9 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                 <button
                   type="button"
                   className={`kf-dns-btn ${dndStatus.isActive ? 'kf-dns-btn-danger' : 'kf-dns-btn-accent'}`}
+                  disabled={isFocusSessionActive}
                   onClick={() => {
+                    if (isFocusSessionActive) return;
                     if (dndStatus.isActive) {
                       window.kairosDesktop?.dndDisable();
                     } else {
@@ -423,7 +448,7 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                 </button>
               </div>
 
-              <label className="kf-dns-toggle-row">
+              <label className={`kf-dns-toggle-row ${isFocusSessionActive ? 'kf-locked-control' : ''}`}>
                 <div>
                   <strong>Auto-mute Windows notifications during Focus</strong>
                   <span>Automatically turns on Do Not Disturb when Focus starts and restores it on Break or app exit.</span>
@@ -431,7 +456,9 @@ export const DesktopToolsModal: React.FC<DesktopToolsModalProps> = ({
                 <input
                   type="checkbox"
                   checked={dndStatus.enabledWithFocus}
+                  disabled={isFocusSessionActive}
                   onChange={(e) => {
+                    if (isFocusSessionActive) return;
                     window.kairosDesktop?.dndSetAuto(e.target.checked);
                   }}
                 />

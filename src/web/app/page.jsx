@@ -2858,11 +2858,16 @@ export default function Home() {
       (progress) => setCustomAudioProgress(progress),
       () => setIsCustomAudioPlaying(false),
       customAudioLoop,
-      track.id
+      track.id,
+      track.name
     );
     if (audio) {
       audio.onplay = () => setIsCustomAudioPlaying(true);
-      audio.onpause = () => setIsCustomAudioPlaying(false);
+      audio.onpause = () => {
+        if (!audio._isRecovering) {
+          setIsCustomAudioPlaying(false);
+        }
+      };
       audio.onerror = () => {
         setIsCustomAudioPlaying(false);
         showToast("Could not play this audio file. Try another format.");
@@ -3199,6 +3204,10 @@ export default function Home() {
   };
 
   const applyTimerPreset = (workVal, shortVal, longVal) => {
+    if (timerMode === "work" && timerStatus !== "idle") {
+      showToast("Focus settings are locked while a Focus session is active.");
+      return;
+    }
     if (isStrictSessionActive()) {
       showToast("Strict Mode: timer settings are locked while this Focus session is active.");
       return;
@@ -3220,11 +3229,13 @@ export default function Home() {
       return;
     }
 
-    const workDur = parseInt(e.target.elements["duration-work"].value, 10);
-    const shortDur = parseInt(e.target.elements["duration-short"].value, 10);
-    const longDur = parseInt(e.target.elements["duration-long"].value, 10);
-    const autoBreak = e.target.elements["pref-auto-break"].checked;
-    const autoWork = e.target.elements["pref-auto-work"].checked;
+    const focusLocked = timerMode === "work" && timerStatus !== "idle";
+
+    const workDur = focusLocked ? settings.workDuration : parseInt(e.target.elements["duration-work"].value, 10);
+    const shortDur = focusLocked ? settings.shortDuration : parseInt(e.target.elements["duration-short"].value, 10);
+    const longDur = focusLocked ? settings.longDuration : parseInt(e.target.elements["duration-long"].value, 10);
+    const autoBreak = focusLocked ? settings.autoStartBreaks : e.target.elements["pref-auto-break"].checked;
+    const autoWork = focusLocked ? settings.autoStartWork : e.target.elements["pref-auto-work"].checked;
     const soundEnabled = e.target.elements["pref-sound"].checked;
     const chimeSelected = e.target.elements["pref-chime"] ? e.target.elements["pref-chime"].value : (settings.notificationChime || "bell");
     // Notification.permission is the source of truth: without a grant the
@@ -3243,24 +3254,36 @@ export default function Home() {
       return;
     }
 
-    const strictEnabled = e.target.elements["pref-strict-mode"]
-      ? e.target.elements["pref-strict-mode"].checked
-      : settings.strictMode;
-    const strictEmergency = e.target.elements["pref-strict-emergency"]
-      ? Math.max(0, Math.min(10, parseInt(e.target.elements["pref-strict-emergency"].value, 10) || 0))
-      : (settings.strictEmergencyPauses ?? 2);
-    const tabLeaveBehavior = e.target.elements["pref-tab-leave"]
-      ? e.target.elements["pref-tab-leave"].value
-      : settings.tabLeaveBehavior;
-    const autoZenMode = e.target.elements["pref-auto-zen"]
-      ? e.target.elements["pref-auto-zen"].checked
-      : settings.autoZenMode !== false;
-    const hideSeconds = e.target.elements["pref-hide-seconds"]
-      ? e.target.elements["pref-hide-seconds"].checked
-      : settings.hideSeconds === true;
-    const autoFullscreen = e.target.elements["pref-auto-fullscreen"]
-      ? e.target.elements["pref-auto-fullscreen"].checked
-      : settings.autoFullscreen !== false;
+    const strictEnabled = focusLocked
+      ? settings.strictMode
+      : e.target.elements["pref-strict-mode"]
+        ? e.target.elements["pref-strict-mode"].checked
+        : settings.strictMode;
+    const strictEmergency = focusLocked
+      ? (settings.strictEmergencyPauses ?? 2)
+      : e.target.elements["pref-strict-emergency"]
+        ? Math.max(0, Math.min(10, parseInt(e.target.elements["pref-strict-emergency"].value, 10) || 0))
+        : (settings.strictEmergencyPauses ?? 2);
+    const tabLeaveBehavior = focusLocked
+      ? settings.tabLeaveBehavior
+      : e.target.elements["pref-tab-leave"]
+        ? e.target.elements["pref-tab-leave"].value
+        : settings.tabLeaveBehavior;
+    const autoZenMode = focusLocked
+      ? settings.autoZenMode !== false
+      : e.target.elements["pref-auto-zen"]
+        ? e.target.elements["pref-auto-zen"].checked
+        : settings.autoZenMode !== false;
+    const hideSeconds = focusLocked
+      ? settings.hideSeconds === true
+      : e.target.elements["pref-hide-seconds"]
+        ? e.target.elements["pref-hide-seconds"].checked
+        : settings.hideSeconds === true;
+    const autoFullscreen = focusLocked
+      ? settings.autoFullscreen !== false
+      : e.target.elements["pref-auto-fullscreen"]
+        ? e.target.elements["pref-auto-fullscreen"].checked
+        : settings.autoFullscreen !== false;
 
     const updated = {
       ...settings,
@@ -3948,7 +3971,29 @@ export default function Home() {
     }
   }, [mounted, isLoaded, isSignedIn]);
 
-  // --- KairosFlow Desktop (Electron) Native Integrations (must run before any early return!) ---
+  // --- KairosFlow Desktop (Tauri) Native Integrations (must run before any early return!) ---
+  const isFocusSessionActive = mounted && timerMode === "work" && timerStatus !== "idle";
+  const isAnyOverlayOpen = Boolean(activeDrawer !== null || settingsOpen || shortcutHelpOpen);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("kairosflow-focus-session-change", { detail: { isFocusSessionActive } })
+    );
+  }, [isFocusSessionActive]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("kairosflow-overlay-change", { detail: { isOverlayOpen: isAnyOverlayOpen } })
+    );
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent("kairosflow-overlay-change", { detail: { isOverlayOpen: false } })
+      );
+    };
+  }, [isAnyOverlayOpen]);
+
   const desktopFocusSession = timerMode === "work" ? focusSessionRef.current : null;
   const desktopStrictActiveNow =
     mounted &&
@@ -5763,23 +5808,28 @@ export default function Home() {
           </div>
           <form id="settings-form" onSubmit={handleSaveSettings} onKeyDown={handleSettingsFormKeyDown}>
             <div className="modal-body">
+              {isFocusSessionActive && (
+                <div className="focus-settings-locked-banner" role="status">
+                  🔒 Focus session is active — all focus settings are locked until you end or finish this session.
+                </div>
+              )}
               <div className="settings-two-col">
                 <div className="settings-col">
               {/* Session Durations */}
-              <div className="settings-section">
+              <div className={`settings-section${isFocusSessionActive ? " settings-section-locked" : ""}`}>
                 <h3 className="settings-group-title">Session Durations (minutes)</h3>
                 <div className="settings-grid">
                   <div className="form-group">
                     <label htmlFor="duration-work">Focus Mode</label>
-                    <input type="number" id="duration-work" name="duration-work" min="1" max="180" defaultValue={settings.workDuration} />
+                    <input type="number" id="duration-work" name="duration-work" min="1" max="180" defaultValue={settings.workDuration} disabled={isFocusSessionActive} />
                   </div>
                   <div className="form-group">
                     <label htmlFor="duration-short">Short Break</label>
-                    <input type="number" id="duration-short" name="duration-short" min="1" max="60" defaultValue={settings.shortDuration} />
+                    <input type="number" id="duration-short" name="duration-short" min="1" max="60" defaultValue={settings.shortDuration} disabled={isFocusSessionActive} />
                   </div>
                   <div className="form-group">
                     <label htmlFor="duration-long">Long Break</label>
-                    <input type="number" id="duration-long" name="duration-long" min="1" max="120" defaultValue={settings.longDuration} />
+                    <input type="number" id="duration-long" name="duration-long" min="1" max="120" defaultValue={settings.longDuration} disabled={isFocusSessionActive} />
                   </div>
                 </div>
                 <p className="settings-help-text">
@@ -5788,7 +5838,7 @@ export default function Home() {
               </div>
 
               {/* Timer Presets Section */}
-              <div className="settings-section">
+              <div className={`settings-section${isFocusSessionActive ? " settings-section-locked" : ""}`}>
                 <h3 className="settings-group-title">Quick Presets</h3>
                 <div className="timer-presets-container">
                   <table className="presets-table">
@@ -5801,7 +5851,12 @@ export default function Home() {
                     </thead>
                     <tbody>
                       {TIMER_PRESETS.map((preset, idx) => (
-                        <tr key={idx} className="preset-row" onClick={() => applyTimerPreset(preset.work, preset.short, preset.long)}>
+                        <tr
+                          key={idx}
+                          className={`preset-row${isFocusSessionActive ? " preset-row-disabled" : ""}`}
+                          aria-disabled={isFocusSessionActive}
+                          onClick={() => applyTimerPreset(preset.work, preset.short, preset.long)}
+                        >
                           <td>
                             <span className="preset-val">{formatDurationSeconds(preset.work * 60)}</span>
                             <span className="preset-desc-label">{preset.workLabel}</span>
@@ -5844,14 +5899,14 @@ export default function Home() {
                 <h3 className="settings-group-title">Preferences</h3>
                 <div className="toggle-group">
                   <label className="toggle-control">
-                    <input type="checkbox" id="pref-auto-break" name="pref-auto-break" defaultChecked={settings.autoStartBreaks} />
+                    <input type="checkbox" id="pref-auto-break" name="pref-auto-break" defaultChecked={settings.autoStartBreaks} disabled={isFocusSessionActive} />
                     <span className="toggle-slider"></span>
                     <span className="toggle-label">Auto-start Breaks</span>
                   </label>
                 </div>
                 <div className="toggle-group mt-3">
                   <label className="toggle-control">
-                    <input type="checkbox" id="pref-auto-work" name="pref-auto-work" defaultChecked={settings.autoStartWork} />
+                    <input type="checkbox" id="pref-auto-work" name="pref-auto-work" defaultChecked={settings.autoStartWork} disabled={isFocusSessionActive} />
                     <span className="toggle-slider"></span>
                     <span className="toggle-label">Auto-start Focus</span>
                   </label>
@@ -6024,6 +6079,7 @@ export default function Home() {
                       id="pref-auto-fullscreen"
                       name="pref-auto-fullscreen"
                       defaultChecked={settings.autoFullscreen !== false}
+                      disabled={isFocusSessionActive}
                     />
                     <span className="toggle-slider"></span>
                     <span className="toggle-label">Auto-Fullscreen on Focus</span>
@@ -6036,6 +6092,7 @@ export default function Home() {
                       id="pref-auto-zen"
                       name="pref-auto-zen"
                       defaultChecked={settings.autoZenMode !== false}
+                      disabled={isFocusSessionActive}
                     />
                     <span className="toggle-slider"></span>
                     <span className="toggle-label">Auto Zen Mode (hide distractions while focusing)</span>
@@ -6048,6 +6105,7 @@ export default function Home() {
                       id="pref-hide-seconds"
                       name="pref-hide-seconds"
                       defaultChecked={settings.hideSeconds === true}
+                      disabled={isFocusSessionActive}
                     />
                     <span className="toggle-slider"></span>
                     <span className="toggle-label">Calm Timer (hide seconds)</span>
@@ -6056,7 +6114,7 @@ export default function Home() {
 
                 <div className="settings-field mt-3">
                   <label className="toggle-control">
-                    <input type="checkbox" id="pref-strict-mode" name="pref-strict-mode" defaultChecked={settings.strictMode === true} />
+                    <input type="checkbox" id="pref-strict-mode" name="pref-strict-mode" defaultChecked={settings.strictMode === true} disabled={isFocusSessionActive} />
                     <span className="toggle-slider"></span>
                     <span className="toggle-label">Strict Mode</span>
                   </label>
@@ -6073,6 +6131,7 @@ export default function Home() {
                     min="0"
                     max="10"
                     defaultValue={settings.strictEmergencyPauses ?? 2}
+                    disabled={isFocusSessionActive}
                     style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", background: "var(--input-bg)", border: "1px solid var(--panel-border)", color: "var(--text-main)", fontSize: "0.85rem" }}
                   />
                   <label htmlFor="pref-tab-leave" style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)", display: "block", marginTop: "12px", marginBottom: "6px" }}>
@@ -6082,6 +6141,7 @@ export default function Home() {
                     id="pref-tab-leave"
                     name="pref-tab-leave"
                     defaultValue={settings.tabLeaveBehavior === "keep-running" ? "keep-running" : "auto-pause"}
+                    disabled={isFocusSessionActive}
                     style={{ width: "100%", padding: "8px 12px", borderRadius: "8px", background: "var(--input-bg)", border: "1px solid var(--panel-border)", color: "var(--text-main)", fontSize: "0.85rem" }}
                   >
                     <option value="auto-pause">Auto-pause (default)</option>

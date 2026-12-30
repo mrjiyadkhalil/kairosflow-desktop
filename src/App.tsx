@@ -42,6 +42,25 @@ const DesktopWebShell: React.FC = () => {
   const [dndStatus, setDndStatus] = useState<FocusDndStatus>(INITIAL_DND_STATUS);
   const [dnsModalOpen, setDnsModalOpen] = useState(false);
   const [toolsModalOpen, setToolsModalOpen] = useState(false);
+  const [isFocusSessionActive, setIsFocusSessionActive] = useState(false);
+  const [isOverlayOpen, setIsOverlayOpen] = useState(false);
+
+  useEffect(() => {
+    const handleFocusSessionChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ isFocusSessionActive?: boolean }>).detail;
+      setIsFocusSessionActive(Boolean(detail?.isFocusSessionActive));
+    };
+    const handleOverlayChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ isOverlayOpen?: boolean }>).detail;
+      setIsOverlayOpen(Boolean(detail?.isOverlayOpen));
+    };
+    window.addEventListener('kairosflow-focus-session-change', handleFocusSessionChange);
+    window.addEventListener('kairosflow-overlay-change', handleOverlayChange);
+    return () => {
+      window.removeEventListener('kairosflow-focus-session-change', handleFocusSessionChange);
+      window.removeEventListener('kairosflow-overlay-change', handleOverlayChange);
+    };
+  }, []);
 
   useEffect(() => {
     const api = window.kairosDesktop;
@@ -76,13 +95,14 @@ const DesktopWebShell: React.FC = () => {
   }, []);
 
   return (
-    <div className={`kf-desktop-wrapper ${window.kairosDesktop ? 'is-electron' : ''}`}>
+    <div className={`kf-desktop-wrapper ${window.kairosDesktop ? 'is-desktop' : ''}`}>
       {/* Background Decorative Blurs — matching website layout.js 1:1 */}
       <div className="bg-glow bg-glow-1" />
       <div className="bg-glow bg-glow-2" />
 
       <DesktopTitleBar
         isStrictLocked={isStrictLocked}
+        isOverlayOpen={isOverlayOpen}
         dnsStatus={dnsStatus}
         hasActiveTools={appBlockerStatus.isActive || dndStatus.isActive}
         onOpenDnsModal={() => setDnsModalOpen(true)}
@@ -105,6 +125,7 @@ const DesktopWebShell: React.FC = () => {
         isOpen={dnsModalOpen}
         onClose={() => setDnsModalOpen(false)}
         dnsStatus={dnsStatus}
+        isFocusSessionActive={isFocusSessionActive}
       />
 
       <DesktopToolsModal
@@ -112,6 +133,7 @@ const DesktopWebShell: React.FC = () => {
         onClose={() => setToolsModalOpen(false)}
         appBlockerStatus={appBlockerStatus}
         dndStatus={dndStatus}
+        isFocusSessionActive={isFocusSessionActive}
       />
     </div>
   );

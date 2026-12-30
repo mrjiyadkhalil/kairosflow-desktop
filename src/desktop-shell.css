@@ -8,15 +8,15 @@
   width: 100%;
 }
 
-.kf-desktop-wrapper.is-electron {
+.kf-desktop-wrapper.is-desktop {
   min-height: 100vh;
 }
 
-.kf-desktop-wrapper.is-electron .kf-desktop-content {
+.kf-desktop-wrapper.is-desktop .kf-desktop-content {
   padding-top: 36px;
 }
 
-.kf-desktop-wrapper.is-electron .zen-studio-app {
+.kf-desktop-wrapper.is-desktop .zen-studio-app {
   min-height: calc(100vh - 36px);
 }
 
@@ -26,7 +26,7 @@
   left: 0;
   right: 0;
   height: 34px;
-  z-index: 9999;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -35,6 +35,12 @@
   -webkit-app-region: drag;
   user-select: none;
   font-family: 'Outfit', system-ui, sans-serif;
+  transition: opacity 0.2s ease;
+}
+
+.kf-desktop-bar.overlay-open .kf-desktop-bar-actions {
+  opacity: 0;
+  pointer-events: none;
 }
 
 :root[data-theme="light"] .kf-desktop-bar {
@@ -516,6 +522,19 @@
 .kf-dns-btn-danger {
   background: #e11d48;
   color: #ffffff;
+}
+
+.kf-dns-btn:disabled,
+.kf-dns-preset-chip:disabled,
+.kf-dns-domain-chip button:disabled,
+.kf-dns-add-form input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.kf-locked-control {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .kf-dns-feedback {

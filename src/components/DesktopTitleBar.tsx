@@ -19,6 +19,7 @@ import type { DnsStatus, UpdaterStatus } from '../types';
 
 interface DesktopTitleBarProps {
   isStrictLocked: boolean;
+  isOverlayOpen?: boolean;
   dnsStatus: DnsStatus;
   hasActiveTools?: boolean;
   onOpenDnsModal: () => void;
@@ -32,6 +33,7 @@ const INITIAL_UPDATER_STATUS: UpdaterStatus = {
 
 export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   isStrictLocked,
+  isOverlayOpen = false,
   dnsStatus,
   hasActiveTools = false,
   onOpenDnsModal,
@@ -196,7 +198,7 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
 
   return (
     <div
-      className={`kf-desktop-bar ${isStrictLocked ? 'strict-locked' : ''}`}
+      className={`kf-desktop-bar ${isStrictLocked ? 'strict-locked' : ''} ${isOverlayOpen ? 'overlay-open' : ''}`}
       data-tauri-drag-region={!isStrictLocked ? '' : undefined}
       onDoubleClick={(e) => {
         if (isStrictLocked) return;

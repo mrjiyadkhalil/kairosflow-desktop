@@ -8024,6 +8024,40 @@ body::after {
   }
 }
 
+/* Focus-session-locked settings notice & disabled controls */
+.focus-settings-locked-banner {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.settings-section-locked input:disabled,
+.modal-body input:disabled,
+.modal-body select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.modal-body .toggle-control:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.preset-row-disabled {
+  opacity: 0.45;
+  cursor: not-allowed !important;
+}
+
+.preset-row-disabled:hover {
+  background: transparent !important;
+}
+
 /* ==========================================================================
    Settings Color Palette Picker & 5 Additional Focus Palettes
    (Default "amber" lives on :root[data-theme="dark"|"light"] above)
