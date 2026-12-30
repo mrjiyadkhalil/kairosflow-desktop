@@ -1,6 +1,12 @@
 # KairosFlow Desktop
 
-A standalone Windows desktop application built with **Electron + React + Vite + TypeScript** that delivers an Ultra-Minimal Zen Studio Pomodoro experience, works 100% offline-first, and syncs seamlessly with your **Clerk** authentication and **Firebase Firestore** database (`users/{clerkUserId}`).
+A cross-platform desktop application (Windows, macOS, Linux) built with **Tauri v2 + Rust + React + Vite + TypeScript** that delivers an Ultra-Minimal Zen Studio Pomodoro experience, works 100% offline-first, and syncs seamlessly with your **Clerk** authentication and **Firebase Firestore** database (`users/{clerkUserId}`).
+
+## Prerequisites
+
+- **Node.js** 20+
+- **Rust** (stable toolchain via [rustup](https://rustup.rs/))
+- Platform-specific Tauri v2 prerequisites (WebView2 on Windows, Xcode Command Line Tools on macOS, WebKitGTK on Linux)
 
 ## Setup
 
@@ -8,7 +14,6 @@ A standalone Windows desktop application built with **Electron + React + Vite + 
    ```powershell
    npm install
    ```
-   *(If npm 12+ skips postinstall scripts for Electron or esbuild, run `node node_modules/esbuild/install.js; node node_modules/electron/install.js`.)*
 
 2. Configure Cloud Sync (optional — works offline in Guest Mode without `.env`):
    - Copy `.env.example` to `.env`
@@ -16,21 +21,25 @@ A standalone Windows desktop application built with **Electron + React + Vite + 
 
 ## Scripts
 
-- **Development (Vite + Electron concurrently)**:
+- **Development (Vite + Tauri v2)**:
   ```powershell
   npm run dev
+  ```
+- **Type-check**:
+  ```powershell
+  npm run typecheck
   ```
 - **Type-check & Frontend Build**:
   ```powershell
   npm run build
   ```
-- **Build Windows NSIS Installer & Portable `.exe`**:
+- **Build Native Tauri v2 Installer/Bundle**:
   ```powershell
-  npm run build:win
+  npm run tauri:build
   ```
-  Installers are output to the `release/` folder.
+  Bundles are output to `src-tauri/target/release/bundle/`.
 
-## Global Windows Shortcuts
+## Global Shortcuts
 
 | Shortcut | Action |
 | --- | --- |

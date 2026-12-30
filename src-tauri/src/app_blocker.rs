@@ -35,7 +35,6 @@ const PROTECTED_SYSTEM_EXES: &[&str] = &[
     "powershell.exe",
     "kairosflow desktop.exe",
     "kairosflow-desktop.exe",
-    "electron.exe",
 ];
 
 pub fn get_presets() -> Vec<AppBlockerPreset> {

@@ -920,11 +920,11 @@ export const AppProvider: React.FC<{
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
 
-    const unsubElectron = window.kairosDesktop?.onWindowFocusChange(handleFocusChange);
+    const unsubDesktop = window.kairosDesktop?.onWindowFocusChange(handleFocusChange);
     return () => {
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
-      if (unsubElectron) unsubElectron();
+      if (unsubDesktop) unsubDesktop();
     };
   }, [mode, isRunning, settings.tabLeaveBehavior, timeLeft]);
 
@@ -941,7 +941,7 @@ export const AppProvider: React.FC<{
     [pendingAwayPrompt]
   );
 
-  // Electron IPC: Listen to Tray / Global Shortcut / Mini Timer actions
+  // Tauri IPC: Listen to Tray / Global Shortcut / Mini Timer actions
   useEffect(() => {
     const unsub = window.kairosDesktop?.onTimerAction((action) => {
       if (action === 'toggle') toggleTimer();
@@ -952,7 +952,7 @@ export const AppProvider: React.FC<{
     };
   }, [toggleTimer, resetTimer]);
 
-  // Electron IPC: Broadcast timer state to Main Process (Taskbar, Tray, Mini Timer)
+  // Tauri IPC: Broadcast timer state to Main Process (Taskbar, Tray, Mini Timer)
   const progress = totalTime > 0 ? Math.max(0, Math.min(1, (totalTime - timeLeft) / totalTime)) : 0;
   const activeTaskTitle = useMemo(
     () => tasks.find((t) => t.id === activeTaskId)?.title || '',

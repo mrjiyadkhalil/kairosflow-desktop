@@ -155,8 +155,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({ clerkEnabled }) => {
           <Settings size={15} />
         </button>
 
-        {/* Native Windows Controls */}
-        {window.kairosDesktop?.isElectron && (
+        {/* Native Window Controls */}
+        {window.kairosDesktop?.isTauri && (
           <div className="window-controls">
             <button
               className="win-ctrl-btn"

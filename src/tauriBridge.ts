@@ -56,7 +56,6 @@ export function initTauriBridge(): void {
   if (window.kairosDesktop) return;
 
   const bridge: KairosDesktopBridge = {
-    isElectron: true,
     isTauri: true,
     platform: detectPlatform(),
 
