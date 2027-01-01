@@ -20,6 +20,14 @@
   min-height: calc(100vh - 36px);
 }
 
+.kf-desktop-wrapper.is-desktop.focus-bar-hidden .kf-desktop-content {
+  padding-top: 0;
+}
+
+.kf-desktop-wrapper.is-desktop.focus-bar-hidden .zen-studio-app {
+  min-height: 100vh;
+}
+
 .kf-desktop-bar {
   position: fixed;
   top: 0;
@@ -50,6 +58,7 @@
 .kf-desktop-bar.strict-locked {
   background: rgba(34, 18, 16, 0.72);
   backdrop-filter: blur(8px);
+  -webkit-app-region: no-drag;
 }
 
 .kf-desktop-bar-left {

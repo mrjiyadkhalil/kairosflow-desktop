@@ -49,6 +49,7 @@ export interface UserSettings {
   hideSeconds: boolean;
   autoZenMode: boolean;
   autoFullscreen: boolean;
+  preventSleep?: boolean;
   theme: ThemeMode;
   colorPalette: ColorPaletteId;
   // Audio & notification preferences
@@ -232,6 +233,8 @@ export interface KairosDesktopBridge {
   syncTimerState: (state: MiniTimerSyncPayload) => void;
   sendTimerAction: (action: 'toggle' | 'reset' | 'expand' | 'close-mini') => void;
   setStrictLock: (locked: boolean) => void;
+  setPreventSleep: (enabled: boolean) => Promise<boolean>;
+  getPreventSleep: () => Promise<boolean>;
   authGetUser: () => Promise<DesktopAuthUser | null>;
   authSignInViaWebsite: () => Promise<boolean>;
   authSignOut: () => Promise<boolean>;

@@ -4,12 +4,14 @@ mod backup;
 mod dns_blocker;
 mod focus_assist;
 mod models;
+mod power;
 mod updater;
 
 use crate::app_blocker::DesktopAppBlocker;
 use crate::auth::DesktopAuthManager;
 use crate::dns_blocker::LocalDnsBlocker;
 use crate::focus_assist::WindowsFocusAssist;
+use crate::power::SleepBlocker;
 use crate::models::{
     AppBlockerPatch, AppBlockerPreset, AppBlockerStatus, BackupExportPayload, BackupExportResult,
     BackupImportResult, DesktopAuthUser, DnsActionResult, DnsPresetSite, DnsStatus,
@@ -41,6 +43,7 @@ pub struct AppState {
     pub dns_blocker: LocalDnsBlocker,
     pub app_blocker: DesktopAppBlocker,
     pub focus_assist: WindowsFocusAssist,
+    pub sleep_blocker: SleepBlocker,
     pub auth: DesktopAuthManager,
     pub updater: AppUpdater,
 }
@@ -200,6 +203,9 @@ fn toggle_mini_timer(app: &AppHandle, state: &AppState, force_state: Option<bool
 }
 
 fn cleanup_before_exit(app: &AppHandle, state: &AppState) {
+    if state.sleep_blocker.is_active() {
+        state.sleep_blocker.set_active(false);
+    }
     if state.app_blocker.is_active() {
         state.app_blocker.stop(app);
     }
@@ -569,6 +575,7 @@ fn strict_set_lock(app: AppHandle, state: State<'_, AppState>, locked: bool) {
             }
             let _ = win.set_closable(false);
             let _ = win.set_minimizable(false);
+            let _ = win.set_resizable(false);
             let _ = win.set_always_on_top(true);
             let _ = win.set_fullscreen(true);
             let _ = win.show();
@@ -588,6 +595,7 @@ fn strict_set_lock(app: AppHandle, state: State<'_, AppState>, locked: bool) {
         } else {
             let _ = win.set_closable(true);
             let _ = win.set_minimizable(true);
+            let _ = win.set_resizable(true);
             let pinned = state.is_user_pinned.load(Ordering::Relaxed);
             let _ = win.set_always_on_top(pinned);
             let _ = win.set_fullscreen(false);
@@ -598,6 +606,16 @@ fn strict_set_lock(app: AppHandle, state: State<'_, AppState>, locked: bool) {
     }
 
     update_tray_menu(&app, &state);
+}
+
+#[tauri::command]
+fn power_set_prevent_sleep(state: State<'_, AppState>, enabled: bool) -> bool {
+    state.sleep_blocker.set_active(enabled)
+}
+
+#[tauri::command]
+fn power_get_prevent_sleep(state: State<'_, AppState>) -> bool {
+    state.sleep_blocker.is_active()
 }
 
 #[tauri::command]
@@ -883,6 +901,8 @@ pub fn run() {
             let focus_assist = WindowsFocusAssist::new(user_data_dir.clone());
             focus_assist.recover_from_crash_if_needed();
 
+            let sleep_blocker = SleepBlocker::new();
+
             let auth = DesktopAuthManager::start(user_data_dir, handle.clone());
             let current_version = app.package_info().version.to_string();
             let updater = AppUpdater::new(current_version);
@@ -895,6 +915,7 @@ pub fn run() {
                 dns_blocker,
                 app_blocker,
                 focus_assist,
+                sleep_blocker,
                 auth,
                 updater,
             });
@@ -1077,6 +1098,8 @@ pub fn run() {
             timer_state_update,
             timer_action_from_mini,
             strict_set_lock,
+            power_set_prevent_sleep,
+            power_get_prevent_sleep,
             auth_get_user,
             auth_sign_in,
             auth_sign_out,

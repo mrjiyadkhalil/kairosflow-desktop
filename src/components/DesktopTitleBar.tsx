@@ -19,6 +19,7 @@ import type { DnsStatus, UpdaterStatus } from '../types';
 
 interface DesktopTitleBarProps {
   isStrictLocked: boolean;
+  isFocusSessionActive?: boolean;
   isOverlayOpen?: boolean;
   dnsStatus: DnsStatus;
   hasActiveTools?: boolean;
@@ -33,6 +34,7 @@ const INITIAL_UPDATER_STATUS: UpdaterStatus = {
 
 export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   isStrictLocked,
+  isFocusSessionActive = false,
   isOverlayOpen = false,
   dnsStatus,
   hasActiveTools = false,
@@ -90,6 +92,7 @@ export const DesktopTitleBar: React.FC<DesktopTitleBarProps> = ({
   }, [showUpToDateBadge]);
 
   if (!window.kairosDesktop) return null;
+  if (isFocusSessionActive || isStrictLocked) return null;
 
   const handleUpdateClick = () => {
     const api = window.kairosDesktop;

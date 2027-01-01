@@ -114,6 +114,7 @@ const DEFAULT_SETTINGS = {
   autoZenMode: true,
   hideSeconds: false,
   autoFullscreen: true,
+  preventSleep: true,
   colorPalette: "amber"
 };
 
@@ -3284,6 +3285,11 @@ export default function Home() {
       : e.target.elements["pref-auto-fullscreen"]
         ? e.target.elements["pref-auto-fullscreen"].checked
         : settings.autoFullscreen !== false;
+    const preventSleep = focusLocked
+      ? settings.preventSleep !== false
+      : e.target.elements["pref-prevent-sleep"]
+        ? e.target.elements["pref-prevent-sleep"].checked
+        : settings.preventSleep !== false;
 
     const updated = {
       ...settings,
@@ -3303,6 +3309,7 @@ export default function Home() {
       autoZenMode,
       hideSeconds,
       autoFullscreen,
+      preventSleep,
     };
 
     saveSettingsObject(updated);
@@ -4017,6 +4024,22 @@ export default function Home() {
       desktop.setStrictLock(false);
     };
   }, [desktopStrictActiveNow, desktopClassModeActiveNow]);
+
+  // 1b. Prevent Auto Sleep while Focus Mode is running
+  useEffect(() => {
+    const desktop = typeof window !== "undefined" ? window.kairosDesktop : null;
+    if (!desktop || typeof desktop.setPreventSleep !== "function") return;
+    const shouldPreventSleep = Boolean(
+      mounted &&
+      timerMode === "work" &&
+      timerStatus === "running" &&
+      settings.preventSleep !== false
+    );
+    desktop.setPreventSleep(shouldPreventSleep).catch(() => {});
+    return () => {
+      desktop.setPreventSleep(false).catch(() => {});
+    };
+  }, [mounted, timerMode, timerStatus, settings.preventSleep]);
 
   // 2. Class Mode Local DNS Whitelist Blocker
   useEffect(() => {
@@ -6083,6 +6106,19 @@ export default function Home() {
                     />
                     <span className="toggle-slider"></span>
                     <span className="toggle-label">Auto-Fullscreen on Focus</span>
+                  </label>
+                </div>
+                <div className="toggle-group mt-3">
+                  <label className="toggle-control">
+                    <input
+                      type="checkbox"
+                      id="pref-prevent-sleep"
+                      name="pref-prevent-sleep"
+                      defaultChecked={settings.preventSleep !== false}
+                      disabled={isFocusSessionActive}
+                    />
+                    <span className="toggle-slider"></span>
+                    <span className="toggle-label">Prevent Auto Sleep during Focus</span>
                   </label>
                 </div>
                 <div className="toggle-group mt-3">

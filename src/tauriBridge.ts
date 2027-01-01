@@ -95,6 +95,11 @@ export function initTauriBridge(): void {
       invoke<void>('strict_set_lock', { locked: Boolean(locked) }).catch(() => {});
     },
 
+    // Prevent OS Auto Sleep during Focus
+    setPreventSleep: (enabled: boolean) =>
+      invoke<boolean>('power_set_prevent_sleep', { enabled: Boolean(enabled) }),
+    getPreventSleep: () => invoke<boolean>('power_get_prevent_sleep'),
+
     // Website 1-click Login (https://mrjiyadkhalil.me/desktop-auth)
     authGetUser: () => invoke<DesktopAuthUser | null>('auth_get_user'),
     authSignInViaWebsite: () => invoke<boolean>('auth_sign_in'),

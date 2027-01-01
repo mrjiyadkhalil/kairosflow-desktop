@@ -94,14 +94,17 @@ const DesktopWebShell: React.FC = () => {
     };
   }, []);
 
+  const hideDesktopBar = isFocusSessionActive || isStrictLocked;
+
   return (
-    <div className={`kf-desktop-wrapper ${window.kairosDesktop ? 'is-desktop' : ''}`}>
+    <div className={`kf-desktop-wrapper ${window.kairosDesktop ? 'is-desktop' : ''} ${hideDesktopBar ? 'focus-bar-hidden' : ''}`}>
       {/* Background Decorative Blurs — matching website layout.js 1:1 */}
       <div className="bg-glow bg-glow-1" />
       <div className="bg-glow bg-glow-2" />
 
       <DesktopTitleBar
         isStrictLocked={isStrictLocked}
+        isFocusSessionActive={isFocusSessionActive}
         isOverlayOpen={isOverlayOpen}
         dnsStatus={dnsStatus}
         hasActiveTools={appBlockerStatus.isActive || dndStatus.isActive}
